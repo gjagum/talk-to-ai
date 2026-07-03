@@ -70,6 +70,9 @@ async def seed_if_empty(session: AsyncSession) -> None:
     create_event = await _ensure_tool(
         session, legacy.GJA_CREATE_EVENT_TOOL, "booking.create_event"
     )
+    search_knowledge = await _ensure_tool(
+        session, legacy.GJA_SEARCH_KNOWLEDGE_TOOL, "knowledge.search"
+    )
 
     # ── receptionist (with booking tools) ───────────────────────────────
     rex = await get_agent_by_name(session, "receptionist")
@@ -90,6 +93,7 @@ async def seed_if_empty(session: AsyncSession) -> None:
                 contact_create.id,
                 check_availability.id,
                 create_event.id,
+                search_knowledge.id,
                 end_call.id,
             ],
         )
@@ -104,6 +108,7 @@ async def seed_if_empty(session: AsyncSession) -> None:
                 contact_create.id,
                 check_availability.id,
                 create_event.id,
+                search_knowledge.id,
                 end_call.id,
             ],
         )

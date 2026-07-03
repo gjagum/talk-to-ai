@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Headphones } from 'lucide-react';
 import TalkAgent from '../components/TalkAgent';
 import PersonaEditor from '../components/PersonaEditor';
+import KnowledgeManager from '../components/knowledge/KnowledgeManager';
 import BookingManager from '../components/booking/BookingManager';
 import { DEFAULT_PERSONA } from '../lib/personas';
 
@@ -35,6 +36,9 @@ export default function BookingsPage() {
           <TalkAgent persona={persona} />
         </div>
       </div>
+
+      <KnowledgeManager agentName="receptionist" />
+
       <BookingManager />
     </>
   );

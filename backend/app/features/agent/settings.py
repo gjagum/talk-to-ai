@@ -377,12 +377,39 @@ GJA_CREATE_EVENT_TOOL = {
 }
 
 
+GJA_SEARCH_KNOWLEDGE_TOOL = {
+    "name": "gja_search_knowledge",
+    "description": (
+        "Search the agent's uploaded reference documents (FAQs, service guides, policies, "
+        "pricing sheets, etc.) for the booking domain. Use this whenever the caller asks a "
+        "factual question about services, offerings, terms, or anything that may live in the "
+        "uploaded knowledge base — do NOT answer from general knowledge if this tool is "
+        "available. Returns the most relevant text passages; base your answer on them and "
+        "quote/paraphrase as needed."
+    ),
+    "parameters": {
+        "type": "object",
+        "properties": {
+            "query": {
+                "type": "string",
+                "description": (
+                    "The caller's question or topic to look up, phrased as a natural search "
+                    "query (e.g. 'what is included in the discovery call', 'cancellation policy')."
+                ),
+            },
+        },
+        "required": ["query"],
+    },
+}
+
+
 # Booking tools for the receptionist mode.
 BOOKING_TOOLS = [
     GJA_CONTACT_GET_TOOL,
     GJA_CONTACT_CREATE_TOOL,
     GJA_CHECK_AVAILABILITY_TOOL,
     GJA_CREATE_EVENT_TOOL,
+    GJA_SEARCH_KNOWLEDGE_TOOL,
     GJA_END_CALL_TOOL,
 ]
 

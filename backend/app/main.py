@@ -22,6 +22,7 @@ import app.features.booking.models  # noqa: F401
 import app.features.menu.models  # noqa: F401
 import app.features.auth.models  # noqa: F401
 import app.features.agent_management.models  # noqa: F401
+import app.features.knowledge.models  # noqa: F401
 
 
 @asynccontextmanager
@@ -99,6 +100,7 @@ app.include_router(menu_router.router, prefix="/api/menu", tags=["menu"])
 from app.features.auth import router as auth_router
 from app.features.agent_management import router as am_router
 from app.features.agent_management import public_router as am_public_router
+from app.features.knowledge import router as knowledge_router
 
 app.include_router(auth_router.router, prefix="/api/auth", tags=["auth"])
 app.include_router(am_router.router, prefix="/api/admin", tags=["admin"])
@@ -106,6 +108,10 @@ app.include_router(am_router.router, prefix="/api/admin", tags=["admin"])
 # canonical seeded agents). Mounted at root so the public paths are
 # /api/agents/<name>/persona.
 app.include_router(am_public_router.router, prefix="/api", tags=["agent-persona"])
+# Public reference-document upload/list/delete for the voice-demo pages
+# (allowlisted to `receptionist`). Mounted at root so the paths are
+# /api/agents/<name>/documents.
+app.include_router(knowledge_router.router, prefix="/api", tags=["knowledge"])
 
 # Serve the pre-built frontend from the dist/ directory (built by Docker or
 # manually via `npm run build`). Falls back to index.html for SPA routes.

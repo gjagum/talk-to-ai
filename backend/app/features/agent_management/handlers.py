@@ -52,10 +52,14 @@ class ToolCallContext:
       know which name the LLM used.
     - `on_terminate`: callable the handler can invoke to tear down the relay
       (only `system.end_call` uses this in practice).
+    - `agent_id`: id of the Agent whose tool is being invoked. Optional —
+      only used by handlers that need to scope a query to the active agent
+      (e.g. `knowledge.search` filters chunks per agent).
     """
 
     tool_name: str
     on_terminate: Callable[[str], Awaitable[None]] | None = None
+    agent_id: int | None = None
 
 
 # Handler signature: (context, arguments) -> result dict that becomes the
@@ -356,3 +360,48 @@ async def _create_event(ctx: ToolCallContext, arguments: dict) -> dict:
             await session.rollback()
             print(f"booking.create_event failed: {e}")
             return {"error": f"Internal error: {e}"}
+
+
+# ── Knowledge / RAG ─────────────────────────────────────────────────────────
+
+
+@register("knowledge.search", "Search uploaded reference documents")
+async def _knowledge_search(ctx: ToolCallContext, arguments: dict) -> dict:
+    """Semantic search over the agent's uploaded reference documents.
+
+    Embeds the caller's question and returns the top matching text chunks so
+    the LLM can answer from the uploaded booking-domain material. Scopes the
+    search to the active agent via `ctx.agent_id`; if no agent context is
+    available (legacy callers), returns an empty result rather than risking
+    a cross-agent data leak.
+    """
+    if ctx.agent_id is None:
+        return {"results": [], "note": "No agent context; cannot scope knowledge search."}
+
+    query = (arguments.get("query") or "").strip()
+    if not query:
+        return {"results": []}
+
+    from app.features.knowledge import service as knowledge_service
+
+    async with AsyncSessionLocal() as session:
+        try:
+            hits = await knowledge_service.search(session, agent_id=ctx.agent_id, query=query)
+        except Exception as e:
+            await session.rollback()
+            print(f"knowledge.search failed: {e}")
+            return {"error": f"Internal error: {e}"}
+
+    if not hits:
+        return {
+            "query": query,
+            "results": [],
+            "note": "No reference documents indexed for this agent yet.",
+        }
+    return {
+        "query": query,
+        "results": [
+            {"text": h.text, "document": h.document, "score": round(h.score, 4)}
+            for h in hits
+        ],
+    }

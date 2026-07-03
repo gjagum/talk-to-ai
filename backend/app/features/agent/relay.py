@@ -336,7 +336,11 @@ async def _handle_function_call(
             )
             continue
 
-        ctx = ToolCallContext(tool_name=func_name, on_terminate=_on_terminate)
+        ctx = ToolCallContext(
+            tool_name=func_name,
+            on_terminate=_on_terminate,
+            agent_id=agent.id if agent is not None else None,
+        )
         print(f"{func_name} invoked (handler={handler_key}) with {arguments}")
         try:
             result = await handler(ctx, arguments)
