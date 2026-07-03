@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Pencil, Save, Loader2, RotateCcw, User, Mail, Phone } from 'lucide-react';
+import { Pencil, Save, Loader2, RotateCcw, User, Mail, Phone, MessageSquare } from 'lucide-react';
 import { apiGet, apiPut } from '../lib/api';
 import { Button } from './ui/button';
 import { Input } from './ui/input';
@@ -47,17 +47,21 @@ function resolvePersona(raw, name, email, phone) {
 export default function PersonaEditor({
   agentName,
   defaultPersona,
+  defaultGreeting = '',
   onPersonaChange,
+  onCallerContextChange,
   defaultName = '',
   defaultEmail = '',
   defaultPhone = '',
   placeholder = 'Describe how the assistant should behave…',
 }) {
   const [persona, setPersona] = useState(defaultPersona);
+  const [greeting, setGreeting] = useState(defaultGreeting);
   const [source, setSource] = useState('default');
   const [loading, setLoading] = useState(true);
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState('');
+  const [draftGreeting, setDraftGreeting] = useState('');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState(null);
 
@@ -77,13 +81,20 @@ export default function PersonaEditor({
         setPersona(defaultPersona);
         setSource('default');
       }
+      // Greeting — the first spoken line on connect. Falls back to default.
+      if (typeof data.greeting === 'string' && data.greeting.length > 0) {
+        setGreeting(data.greeting);
+      } else {
+        setGreeting(defaultGreeting);
+      }
     } catch {
       setPersona(defaultPersona);
+      setGreeting(defaultGreeting);
       setSource('default');
     } finally {
       setLoading(false);
     }
-  }, [agentName, defaultPersona]);
+  }, [agentName, defaultPersona, defaultGreeting]);
 
   useEffect(() => { loadPersona(); }, [loadPersona]);
 
@@ -91,8 +102,15 @@ export default function PersonaEditor({
   const resolved = resolvePersona(persona, name, email, phone);
   useEffect(() => { onPersonaChange?.(resolved); }, [resolved]); // eslint-disable-line
 
+  // Surface the caller-context variables so the parent can pass them to the
+  // voice agent (substituted into {{name}}/{{email}}/{{phone}} server-side).
+  useEffect(() => {
+    onCallerContextChange?.({ name, email, phone });
+  }, [name, email, phone]); // eslint-disable-line
+
   const openDialog = () => {
     setDraft(persona); // raw template in the editor
+    setDraftGreeting(greeting);
     setError(null);
     setOpen(true);
   };
@@ -103,12 +121,13 @@ export default function PersonaEditor({
     try {
       const data = await apiPut(
         `/agents/${encodeURIComponent(agentName)}/persona`,
-        { persona: draft },
+        { persona: draft, greeting: draftGreeting },
       );
       const saved = typeof data.persona === 'string' && data.persona.length > 0
         ? data.persona
         : draft;
       setPersona(saved); // raw template (with placeholders) saved to state
+      if (typeof data.greeting === 'string') setGreeting(data.greeting);
       setSource('db');
       setOpen(false);
     } catch (err) {
@@ -227,11 +246,35 @@ export default function PersonaEditor({
             </DialogDescription>
           </DialogHeader>
 
+          {/* ── Greeting (first spoken line on connect) ── */}
+          <div className="space-y-1.5">
+            <label className="block text-slate-300 font-medium text-sm" htmlFor={`greeting-${agentName}`}>
+              <MessageSquare className="w-3.5 h-3.5 inline mr-1.5 -mt-0.5 text-slate-400" />
+              Greeting
+              <span className="text-slate-500 font-normal ml-1.5">(spoken first when the call connects)</span>
+            </label>
+            <Textarea
+              id={`greeting-${agentName}`}
+              value={draftGreeting}
+              onChange={(e) => setDraftGreeting(e.target.value)}
+              className="bg-slate-950/70 border-slate-700 text-slate-200 min-h-[3.5rem] max-h-40 focus-visible:ring-blue-500"
+              rows={2}
+              placeholder="e.g. Hi! You've reached Boracay Hotel Pro. This is Ryan. How can I help you plan your getaway today?"
+              spellCheck={false}
+            />
+          </div>
+
+          {/* ── Persona (system prompt) ── */}
+          <label className="block text-slate-300 font-medium text-sm" htmlFor={`persona-${agentName}`}>
+            Persona
+            <span className="text-slate-500 font-normal ml-1.5">(system prompt — how the assistant behaves)</span>
+          </label>
           <Textarea
+            id={`persona-${agentName}`}
             value={draft}
             onChange={(e) => setDraft(e.target.value)}
             autoFocus
-            className="font-mono text-sm leading-relaxed bg-slate-950/70 border-slate-700 text-slate-200 min-h-[24rem] focus-visible:ring-blue-500"
+            className="font-mono text-sm leading-relaxed bg-slate-950/70 border-slate-700 text-slate-200 min-h-[20rem] focus-visible:ring-blue-500"
             rows={20}
             placeholder={placeholder}
             spellCheck={false}

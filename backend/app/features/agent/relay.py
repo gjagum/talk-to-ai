@@ -83,27 +83,36 @@ async def _send_settings_and_wait(deepgram_ws, settings: dict) -> None:
             raise RuntimeError(f"Deepgram rejected Settings: {msg.get('description')}")
 
 
-async def _read_init_from_client(client_ws: WebSocket) -> tuple[str, str, int | None, str | None]:
+async def _read_init_from_client(
+    client_ws: WebSocket,
+) -> tuple[str, str, int | None, str | None, dict]:
     """Wait for the browser's first text message containing agent selection.
 
-    The persona (system prompt) is too large to send via URL query string —
-    it can easily exceed the WebSocket handshake's request-line size limit. So
-    the browser sends it as the first JSON text frame after the socket opens.
+    The persona prompt itself is NOT sent from the browser anymore — the
+    DB-stored `Agent.persona` is authoritative (so saving a persona in the
+    editor always takes effect on the next call). The browser only sends
+    *caller context* (name/email/phone) to substitute into the persona's
+    ``{{name}}``/``{{email}}``/``{{phone}}`` placeholders.
 
-    New (data-driven) Init shape:
+    Init shapes (all accepted):
       {"type":"Init", "agent_id": 3}
       {"type":"Init", "agent_name": "drive_thru"}
-    Legacy shape (still supported for backward-compat):
-      {"type":"Init", "persona": "<sys prompt>", "mode": "receptionist|drive_thru"}
+      {"type":"Init", "mode": "receptionist", "caller_name": "...",
+       "caller_email": "...", "caller_phone": "..."}
+      Legacy: {"type":"Init", "persona": "<sys prompt>", "mode": "..."} — the
+      persona is still honored as a fallback when no Agent row resolves, so
+      old clients keep working.
 
-    Returns (persona_or_blank, legacy_mode, agent_id, agent_name).
-    The caller resolves these in priority order: agent_id > agent_name >
+    Returns (persona_or_blank, legacy_mode, agent_id, agent_name, caller_ctx).
+    `caller_ctx` carries the optional name/email/phone substitution values.
+    The caller resolves the agent in priority order: agent_id > agent_name >
     legacy mode -> seeded Agent.
     """
     mode = "receptionist"
     persona = ""
     agent_id: int | None = None
     agent_name: str | None = None
+    caller_ctx: dict = {}
 
     try:
         while True:
@@ -111,6 +120,8 @@ async def _read_init_from_client(client_ws: WebSocket) -> tuple[str, str, int | 
             if "text" in msg and msg["text"] is not None:
                 payload = json.loads(msg["text"])
                 if payload.get("type") == "Init":
+                    # Legacy: a full persona string. Only used as a fallback
+                    # when no DB Agent resolves; otherwise the DB wins.
                     persona = payload.get("persona") or ""
                     mode = (payload.get("mode") or "receptionist").strip()
                     if "agent_id" in payload and payload["agent_id"] is not None:
@@ -121,13 +132,20 @@ async def _read_init_from_client(client_ws: WebSocket) -> tuple[str, str, int | 
                     raw_name = payload.get("agent_name")
                     if raw_name:
                         agent_name = str(raw_name).strip()
-                    return persona, mode, agent_id, agent_name
+                    # Caller-context placeholders resolved against the DB
+                    # persona at Settings time.
+                    caller_ctx = {
+                        "name": (payload.get("caller_name") or "").strip(),
+                        "email": (payload.get("caller_email") or "").strip(),
+                        "phone": (payload.get("caller_phone") or "").strip(),
+                    }
+                    return persona, mode, agent_id, agent_name, caller_ctx
     except WebSocketDisconnect:
         raise
     except Exception as e:
         print(f"Error reading Init from client: {e}")
 
-    return persona, mode, agent_id, agent_name
+    return persona, mode, agent_id, agent_name, caller_ctx
 
 
 async def _resolve_agent(
@@ -364,9 +382,10 @@ async def _handle_function_call(
 
 async def relay(client_ws: WebSocket) -> None:
     """Run the full Deepgram Voice Agent session for one connected browser."""
-    # Persona/mode (legacy) or agent_id/agent_name (new) arrive as the first
-    # client message — too large for the URL.
-    persona, mode, agent_id, agent_name = await _read_init_from_client(client_ws)
+    # Caller context / agent selection arrive as the first client message.
+    persona, mode, agent_id, agent_name, caller_ctx = await _read_init_from_client(
+        client_ws
+    )
 
     agent = await _resolve_agent(persona, mode, agent_id, agent_name)
     if agent is not None:
@@ -383,15 +402,20 @@ async def relay(client_ws: WebSocket) -> None:
             if fresh is not None:
                 agent = fresh
         settings_payload = am_service.assemble_settings(agent)
-        # The browser resolves caller-context placeholders ({{name}}, {{email}},
-        # {{phone}}) against the name/email/phone input fields and sends the
-        # resolved persona in the Init frame. When present, it overrides the
-        # raw DB template as the prompt — otherwise those substitutions (done
-        # client-side) would be silently discarded on the DB-agent path. The
-        # date tags are resolved server-side via render_persona regardless.
-        if persona:
-            from app.features.agent.render import render_persona
-            settings_payload["agent"]["think"]["prompt"] = render_persona(persona)
+        # The DB-stored Agent.persona is the authoritative prompt. We resolve
+        # the date/time tags AND the caller-context placeholders ({{name}},
+        # {{email}}, {{phone}}) server-side using `caller_ctx` from the Init
+        # frame. The browser no longer sends the full persona — that was the
+        # source of the "AI uses the default persona" bug: the client's stale
+        # hardcoded default was overriding the saved DB persona.
+        from app.features.agent.render import render_persona
+
+        settings_payload["agent"]["think"]["prompt"] = render_persona(
+            agent.persona,
+            name=caller_ctx.get("name", ""),
+            email=caller_ctx.get("email", ""),
+            phone=caller_ctx.get("phone", ""),
+        )
         print(
             f"Relay using DB agent id={agent.id} name={agent.name!r} "
             f"tools={[t.name for t in agent.tools]}"

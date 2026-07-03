@@ -29,15 +29,17 @@ _PUBLIC_PERSONA_AGENTS = frozenset({"receptionist", "drive_thru"})
 
 
 class PersonaRead(BaseModel):
-    """`persona` is None when the agent doesn't exist yet or has no persona —
-    the frontend then falls back to its hardcoded default."""
+    """`persona`/`greeting` are None when the agent doesn't exist yet — the
+    frontend then falls back to its hardcoded defaults."""
 
     name: str
     persona: str | None = None
+    greeting: str | None = None
 
 
 class PersonaWrite(BaseModel):
     persona: str
+    greeting: str | None = None
 
 
 def _check_name(name: str) -> None:
@@ -47,21 +49,26 @@ def _check_name(name: str) -> None:
 
 @router.get("/agents/{name}/persona", response_model=PersonaRead)
 async def get_persona(name: str, session: AsyncSession = Depends(get_db)):
-    """Public: read the saved persona (or null → use the hardcoded default)."""
+    """Public: read the saved persona + greeting (or null → use defaults)."""
     _check_name(name)
     persona = await am_service.get_persona_by_name(session, name)
-    return PersonaRead(name=name, persona=persona)
+    greeting = await am_service.get_greeting_by_name(session, name)
+    return PersonaRead(name=name, persona=persona, greeting=greeting)
 
 
 @router.put("/agents/{name}/persona", response_model=PersonaRead)
 async def put_persona(
     name: str, payload: PersonaWrite, session: AsyncSession = Depends(get_db)
 ):
-    """Public: save the persona. Requires the agent to already exist
-    (the seeder runs at startup, so this is the normal case)."""
+    """Public: save the persona (and optionally the greeting). Requires the
+    agent to already exist (the seeder runs at startup, so this is the normal
+    case)."""
     _check_name(name)
     persona = (payload.persona or "").strip()
-    agent = await am_service.set_persona_by_name(session, name, persona)
+    greeting = (payload.greeting or "").strip() if payload.greeting is not None else None
+    agent = await am_service.set_persona_by_name(
+        session, name, persona, greeting=greeting
+    )
     if agent is None:
         # Agent row is missing entirely — seed hasn't run or was deleted.
         raise HTTPException(
@@ -69,4 +76,4 @@ async def put_persona(
             detail="Agent not seeded yet; persona cannot be saved.",
         )
     await session.commit()
-    return PersonaRead(name=name, persona=agent.persona)
+    return PersonaRead(name=name, persona=agent.persona, greeting=agent.greeting)

@@ -12,7 +12,13 @@ import { PhoneCall, PhoneOff, Loader2, Mic } from 'lucide-react';
  *   - incoming agent audio arrives as Blob frames (binary WebSocket frames)
  *   - JSON control events arrive as text frames
  */
-export default function TalkAgent({ persona, mode = 'receptionist' }) {
+export default function TalkAgent({
+  persona,
+  mode = 'receptionist',
+  callerName = '',
+  callerEmail = '',
+  callerPhone = '',
+}) {
   const [isConnected, setIsConnected] = useState(false);
   const [isConnecting, setIsConnecting] = useState(false);
   const [messages, setMessages] = useState([]);
@@ -48,10 +54,22 @@ export default function TalkAgent({ persona, mode = 'receptionist' }) {
       wsRef.current = ws;
 
       ws.onopen = () => {
-        // First message: deliver the persona + mode before any audio flows.
-        // `mode` tells the relay which tool set / default persona + greeting
-        // to configure on Deepgram (e.g. 'drive_thru' registers menu tools).
-        ws.send(JSON.stringify({ type: 'Init', persona, mode }));
+        // First message: deliver agent selection + caller context before any
+        // audio flows. The DB-stored persona is authoritative server-side, so
+        // we no longer send the full persona prompt — only the caller
+        // variables (name/email/phone) that get substituted into the persona's
+        // placeholders. `persona` is still sent for the legacy fallback path
+        // (used only when no seeded Agent resolves).
+        ws.send(
+          JSON.stringify({
+            type: 'Init',
+            persona,
+            mode,
+            caller_name: callerName,
+            caller_email: callerEmail,
+            caller_phone: callerPhone,
+          })
+        );
         setIsConnected(true);
         setIsConnecting(false);
         startMicrophone();

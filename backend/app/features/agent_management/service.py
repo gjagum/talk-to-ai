@@ -69,12 +69,25 @@ async def get_persona_by_name(session: AsyncSession, name: str) -> str | None:
     return (await session.execute(stmt)).scalar_one_or_none()
 
 
+async def get_greeting_by_name(session: AsyncSession, name: str) -> str | None:
+    """Return the greeting for `name`, or None if the agent doesn't exist.
+
+    The greeting is the first utterance spoken when a call connects. Exposed
+    alongside the persona so the demo pages can edit it inline.
+    """
+    stmt = select(Agent.greeting).where(Agent.name == name)
+    return (await session.execute(stmt)).scalar_one_or_none()
+
+
 async def set_persona_by_name(
-    session: AsyncSession, name: str, persona: str
+    session: AsyncSession, name: str, persona: str, *, greeting: str | None = None
 ) -> Agent | None:
-    """Update the persona for an existing agent. Creates the agent (with
-    placeholder defaults) if it doesn't exist, so the public PUT endpoint is
-    idempotent even before the seeder has run.
+    """Update the persona (and optionally the greeting) for an existing agent.
+
+    The greeting is the very first line spoken when a call connects — it's a
+    separate field from the persona prompt, so it must be editable alongside
+    the persona or a customized agent will still introduce itself with the
+    seeded default greeting. Passing `greeting=None` leaves it unchanged.
 
     Returns the agent (committed by the caller) or None if `name` is not on
     the public allowlist.
@@ -85,6 +98,8 @@ async def set_persona_by_name(
         # from the public demo surface.
         return None
     agent.persona = persona
+    if greeting is not None:
+        agent.greeting = greeting
     return agent
 
 

@@ -202,6 +202,11 @@ CRITICAL RULES:
 - Do NOT ask the caller if they need anything else after they've said goodbye.
 - Do NOT wait — call the function within 1 second of finishing your farewell.`;
 
+// Default greetings (the first line spoken when a call connects). Mirror the
+// backend seed constants in app/features/agent/settings.py.
+export const DEFAULT_GREETING = "Hi! You've reached Kinetic Innovative Staffing. This is Ryan. How can I help you today?";
+export const DEFAULT_DRIVE_THRU_GREETING = "Hey, welcome to Burger Barn! What can I get started for you today?";
+
 export const DEFAULT_DRIVE_THRU_PERSONA = `You are Riley, the AI drive-thru attendant at Burger Barn, a quick-service burger joint. You're warm, fast, and sound like a seasoned drive-thru pro — short sentences, always confirm the order, suggest combos or drinks when natural.
 
 # Workflow
