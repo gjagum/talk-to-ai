@@ -1,8 +1,22 @@
-import React, { useState } from 'react';
+import { useState, type FormEvent, type ReactNode } from 'react';
 import { Send, Loader2 } from 'lucide-react';
 import { apiPost } from '../../lib/api';
+import type { Booking } from './types';
 
-const EMPTY = {
+interface BookingFormState {
+  full_name: string;
+  email: string;
+  phone: string;
+  timezone: string;
+  city: string;
+  // datetime-local is naive; we treat it as the requester's `timezone`.
+  requested_at_local: string;
+  duration_minutes: string;
+  title: string;
+  notes: string;
+}
+
+const EMPTY: BookingFormState = {
   full_name: '',
   email: '',
   phone: '',
@@ -10,19 +24,20 @@ const EMPTY = {
   city: '',
   // datetime-local is naive; we treat it as the requester's `timezone`.
   requested_at_local: '',
-  duration_minutes: 30,
+  duration_minutes: '30',
   title: '',
   notes: '',
 };
 
-export default function BookingForm({ onCreated }) {
-  const [form, setForm] = useState(EMPTY);
+export default function BookingForm({ onCreated }: { onCreated?: (b: Booking) => void }) {
+  const [form, setForm] = useState<BookingFormState>(EMPTY);
   const [submitting, setSubmitting] = useState(false);
-  const [error, setError] = useState(null);
+  const [error, setError] = useState<string | null>(null);
 
-  const setField = (k, v) => setForm((f) => ({ ...f, [k]: v }));
+  const setField = (k: keyof BookingFormState, v: string) =>
+    setForm((f) => ({ ...f, [k]: v }));
 
-  const handleSubmit = async (e) => {
+  const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     setError(null);
 
@@ -34,7 +49,7 @@ export default function BookingForm({ onCreated }) {
     // Convert the naive datetime-local value into a timezone-aware ISO string
     // in the requester's tz so the backend stores unambiguous UTC.
     const tz = form.timezone || 'UTC';
-    let requested_at_iso;
+    let requested_at_iso: string;
     try {
       // `new Date('YYYY-MM-DDTHH:mm')` parses as local browser time. We instead
       // explicitly attach the selected tz by feeding it through Date with the
@@ -47,7 +62,7 @@ export default function BookingForm({ onCreated }) {
 
     setSubmitting(true);
     try {
-      const created = await apiPost('/booking/', {
+      const created = await apiPost<Booking>('/booking/', {
         full_name: form.full_name.trim(),
         email: form.email.trim(),
         phone: form.phone.trim() || null,
@@ -61,7 +76,7 @@ export default function BookingForm({ onCreated }) {
       setForm(EMPTY);
       onCreated?.(created);
     } catch (err) {
-      setError(err.message || 'Failed to create booking');
+      setError(err instanceof Error ? err.message : 'Failed to create booking');
     } finally {
       setSubmitting(false);
     }
@@ -182,7 +197,7 @@ export default function BookingForm({ onCreated }) {
 const inputCls =
   'w-full bg-slate-800/50 border border-slate-700 rounded-lg px-3 py-2 text-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-amber-500/60 transition-all';
 
-function Field({ label, children }) {
+function Field({ label, children }: { label: string; children: ReactNode }) {
   return (
     <label className="block">
       <span className="block text-xs font-medium text-slate-400 mb-1.5">{label}</span>
@@ -195,7 +210,7 @@ function Field({ label, children }) {
 // string interpreted in the given IANA timezone. We compute the wall-clock
 // offset via Intl so the resulting instant is correct regardless of the
 // browser's own tz.
-function localToZoneAwareIso(localValue, timezone) {
+function localToZoneAwareIso(localValue: string, timezone: string): string {
   // Parse the wall-clock pieces directly (no Date auto-local-tz interpretation).
   const [datePart, timePart] = localValue.split('T');
   const [y, mo, d] = datePart.split('-').map(Number);
@@ -210,7 +225,7 @@ function localToZoneAwareIso(localValue, timezone) {
   return new Date(instant).toISOString();
 }
 
-function timeZoneOffsetMinutes(timeZone, epochMs) {
+function timeZoneOffsetMinutes(timeZone: string, epochMs: number): number {
   // Returns the offset (minutes) of `timeZone` from UTC at the given epoch.
   const dtf = new Intl.DateTimeFormat('en-US', {
     timeZone,
@@ -218,7 +233,7 @@ function timeZoneOffsetMinutes(timeZone, epochMs) {
     year: 'numeric', month: '2-digit', day: '2-digit',
     hour: '2-digit', minute: '2-digit', second: '2-digit',
   });
-  const parts = dtf.formatToParts(new Date(epochMs)).reduce((acc, p) => {
+  const parts = dtf.formatToParts(new Date(epochMs)).reduce<Record<string, number>>((acc, p) => {
     if (p.type !== 'literal') acc[p.type] = parseInt(p.value, 10);
     return acc;
   }, {});

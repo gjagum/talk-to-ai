@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { PhoneCall, PhoneOff, Loader2, Mic } from 'lucide-react';
 
 /**
@@ -12,23 +12,39 @@ import { PhoneCall, PhoneOff, Loader2, Mic } from 'lucide-react';
  *   - incoming agent audio arrives as Blob frames (binary WebSocket frames)
  *   - JSON control events arrive as text frames
  */
+
+interface TalkAgentProps {
+  persona: string;
+  mode?: string;
+  callerName?: string;
+  callerEmail?: string;
+  callerPhone?: string;
+}
+
+type ChatRole = 'user' | 'assistant' | 'system';
+
+interface ChatMessage {
+  role: ChatRole;
+  text: string;
+}
+
 export default function TalkAgent({
   persona,
   mode = 'receptionist',
   callerName = '',
   callerEmail = '',
   callerPhone = '',
-}) {
+}: TalkAgentProps) {
   const [isConnected, setIsConnected] = useState(false);
   const [isConnecting, setIsConnecting] = useState(false);
-  const [messages, setMessages] = useState([]);
+  const [messages, setMessages] = useState<ChatMessage[]>([]);
   // Track whether the last assistant bubble is still streaming (so deltas append).
-  const lastAssistantIdRef = useRef(null);
+  const lastAssistantIdRef = useRef<number | null>(null);
 
-  const wsRef = useRef(null);
-  const audioContextRef = useRef(null);
-  const processorRef = useRef(null);
-  const mediaStreamRef = useRef(null);
+  const wsRef = useRef<WebSocket | null>(null);
+  const audioContextRef = useRef<AudioContext | null>(null);
+  const processorRef = useRef<ScriptProcessorNode | null>(null);
+  const mediaStreamRef = useRef<MediaStream | null>(null);
 
   // Audio playback scheduling for incoming PCM chunks. Deepgram's TTS is one
   // continuous waveform split into many small (~20-80ms) chunks, so we schedule
@@ -38,7 +54,7 @@ export default function TalkAgent({
   // those gaps + boundary discontinuities are what made the voice sound like a
   // damaged/buzzing speaker.
   const nextStartTimeRef = useRef(0);
-  const scheduledSourcesRef = useRef([]);
+  const scheduledSourcesRef = useRef<AudioBufferSourceNode[]>([]);
 
   // The persona is large (often >8KB when URL-encoded), so we send it as the
   // first JSON message after the socket opens rather than in the URL query string.
@@ -84,10 +100,10 @@ export default function TalkAgent({
         }
 
         // Text frame: JSON control event.
-        let msg;
+        let msg: Record<string, unknown>;
         try {
-          msg = JSON.parse(event.data);
-        } catch (e) {
+          msg = JSON.parse(event.data as string);
+        } catch {
           return;
         }
 
@@ -98,21 +114,23 @@ export default function TalkAgent({
             stopPlayback();
             break;
 
-          case 'ConversationText':
+          case 'ConversationText': {
             // role can be 'user' or 'assistant'. content is the utterance.
+            const content = String(msg.content ?? '');
             setMessages((prev) => {
               const newMsgs = [...prev];
-              const role = msg.role === 'user' ? 'user' : 'assistant';
+              const role: ChatRole = msg.role === 'user' ? 'user' : 'assistant';
               if (lastAssistantIdRef.current !== null && role === 'assistant') {
                 // Replace last assistant bubble with the finalized content.
-                newMsgs[newMsgs.length - 1] = { role, text: msg.content };
+                newMsgs[newMsgs.length - 1] = { role, text: content };
               } else {
-                newMsgs.push({ role, text: msg.content });
+                newMsgs.push({ role, text: content });
                 lastAssistantIdRef.current = role === 'assistant' ? newMsgs.length - 1 : null;
               }
               return newMsgs;
             });
             break;
+          }
 
           case 'AgentStartedSpeaking':
             // Add a placeholder bubble for the assistant that's about to be transcribed.
@@ -128,7 +146,7 @@ export default function TalkAgent({
             break;
 
           case 'EndCall':
-            setMessages((prev) => [...prev, { role: 'system', text: `Call ended by agent: ${msg.reason}` }]);
+            setMessages((prev) => [...prev, { role: 'system', text: `Call ended by agent: ${msg.reason ?? 'unknown'}` }]);
             disconnect();
             break;
 
@@ -158,8 +176,9 @@ export default function TalkAgent({
     }
   };
 
+
   // Convert raw PCM16 little-endian bytes to Float32 for Web Audio playback.
-  const pcm16ToFloat32 = (arrayBuffer) => {
+  const pcm16ToFloat32 = (arrayBuffer: ArrayBuffer) => {
     const int16 = new Int16Array(arrayBuffer);
     const float32 = new Float32Array(int16.length);
     for (let i = 0; i < int16.length; i++) {
@@ -171,7 +190,7 @@ export default function TalkAgent({
   // Schedule one PCM chunk to play immediately after whatever is already queued.
   // Contiguous start times (no gaps, no overlaps) reconstruct the original
   // continuous waveform, which is what keeps the voice clean.
-  const scheduleChunk = (chunk) => {
+  const scheduleChunk = (chunk: Float32Array) => {
     const ctx = audioContextRef.current;
     if (!ctx) return;
 
@@ -198,7 +217,7 @@ export default function TalkAgent({
   // Stop all scheduled playback and reset the clock (barge-in / disconnect).
   const stopPlayback = () => {
     scheduledSourcesRef.current.forEach((s) => {
-      try { s.stop(); } catch (e) {}
+      try { s.stop(); } catch { /* already stopped */ }
     });
     scheduledSourcesRef.current = [];
     nextStartTimeRef.current = 0;
@@ -209,7 +228,9 @@ export default function TalkAgent({
     mediaStreamRef.current = stream;
 
     // Deepgram Voice Agent expects 24kHz linear16 input.
-    const audioCtx = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: 24000 });
+    const AudioCtor: typeof AudioContext =
+      window.AudioContext ?? (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+    const audioCtx = new AudioCtor({ sampleRate: 24000 });
     audioContextRef.current = audioCtx;
 
     const source = audioCtx.createMediaStreamSource(stream);
@@ -218,7 +239,7 @@ export default function TalkAgent({
     const processor = audioCtx.createScriptProcessor(4096, 1, 1);
     processorRef.current = processor;
 
-    processor.onaudioprocess = (e) => {
+    processor.onaudioprocess = (e: AudioProcessingEvent) => {
       if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
         const inputData = e.inputBuffer.getChannelData(0);
         const pcm16 = floatTo16BitPCM(inputData);
@@ -245,7 +266,7 @@ export default function TalkAgent({
   };
 
   // Convert Float32 samples → Int16 PCM little-endian.
-  const floatTo16BitPCM = (input) => {
+  const floatTo16BitPCM = (input: Float32Array) => {
     const output = new Int16Array(input.length);
     for (let i = 0; i < input.length; i++) {
       const s = Math.max(-1, Math.min(1, input[i]));
@@ -265,10 +286,10 @@ export default function TalkAgent({
 
   const stopMicrophone = () => {
     if (processorRef.current) {
-      try { processorRef.current.disconnect(); } catch (e) {}
+      try { processorRef.current.disconnect(); } catch { /* already disconnected */ }
     }
     if (audioContextRef.current) {
-      try { audioContextRef.current.close(); } catch (e) {}
+      try { audioContextRef.current.close(); } catch { /* already closed */ }
     }
     if (mediaStreamRef.current) {
       mediaStreamRef.current.getTracks().forEach((track) => track.stop());

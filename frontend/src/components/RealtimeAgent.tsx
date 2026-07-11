@@ -1,8 +1,8 @@
-import React, { useState, useEffect, useRef } from 'react';
+import { useState, useRef } from 'react';
 import { PhoneCall, PhoneOff, Loader2, Waves } from 'lucide-react';
 
 // Utility to convert Float32 (browser audio) to Int16 (OpenAI pcm16)
-function floatTo16BitPCM(input) {
+function floatTo16BitPCM(input: Float32Array) {
   const output = new Int16Array(input.length);
   for (let i = 0; i < input.length; i++) {
     const s = Math.max(-1, Math.min(1, input[i]));
@@ -12,7 +12,7 @@ function floatTo16BitPCM(input) {
 }
 
 // Utility to convert Int16 to Base64
-function bufferToBase64(buffer) {
+function bufferToBase64(buffer: Int16Array) {
   let binary = '';
   const bytes = new Uint8Array(buffer.buffer);
   const len = bytes.byteLength;
@@ -23,7 +23,7 @@ function bufferToBase64(buffer) {
 }
 
 // Utility to convert Base64 back to Int16, then to Float32 for playback
-function base64ToFloat32(base64) {
+function base64ToFloat32(base64: string) {
   const binaryString = window.atob(base64);
   const len = binaryString.length;
   const bytes = new Uint8Array(len);
@@ -38,20 +38,25 @@ function base64ToFloat32(base64) {
   return float32Array;
 }
 
-export default function RealtimeAgent({ persona }) {
+interface ChatMessage {
+  role: 'user' | 'assistant';
+  text: string;
+}
+
+export default function RealtimeAgent({ persona }: { persona: string }) {
   const [isConnected, setIsConnected] = useState(false);
   const [isConnecting, setIsConnecting] = useState(false);
-  const [messages, setMessages] = useState([]);
-  
-  const wsRef = useRef(null);
-  const audioContextRef = useRef(null);
-  const processorRef = useRef(null);
-  const mediaStreamRef = useRef(null);
-  
+  const [messages, setMessages] = useState<ChatMessage[]>([]);
+
+  const wsRef = useRef<WebSocket | null>(null);
+  const audioContextRef = useRef<AudioContext | null>(null);
+  const processorRef = useRef<ScriptProcessorNode | null>(null);
+  const mediaStreamRef = useRef<MediaStream | null>(null);
+
   // Audio playback queue
-  const playQueueRef = useRef([]);
+  const playQueueRef = useRef<Float32Array[]>([]);
   const isPlayingRef = useRef(false);
-  const currentSourceRef = useRef(null);
+  const currentSourceRef = useRef<AudioBufferSourceNode | null>(null);
 
   const connect = async () => {
     setIsConnecting(true);
@@ -99,14 +104,15 @@ export default function RealtimeAgent({ persona }) {
       };
 
       ws.onmessage = (event) => {
-        const msg = JSON.parse(event.data);
-        
+        const msg = JSON.parse(event.data as string) as Record<string, unknown>;
+
         if (msg.type === "response.output_audio.delta") {
           // Play audio (GA event name: response.output_audio.delta)
-          const audioFloat32 = base64ToFloat32(msg.delta);
+          const audioFloat32 = base64ToFloat32(String(msg.delta ?? ''));
           playQueueRef.current.push(audioFloat32);
           playNextChunk();
         } else if (msg.type === "response.output_audio_transcript.delta") {
+          const delta = String(msg.delta ?? '');
           // Append the assistant transcript delta. This updater must be PURE —
           // mutating the last message object (last.text += ...) double-applies
           // under React StrictMode's double-invoked updaters, which is what was
@@ -115,14 +121,14 @@ export default function RealtimeAgent({ persona }) {
             const last = prev[prev.length - 1];
             if (last && last.role === 'assistant') {
               return prev.map((m, i) =>
-                i === prev.length - 1 ? { ...m, text: m.text + msg.delta } : m
+                i === prev.length - 1 ? { ...m, text: m.text + delta } : m
               );
             }
-            return [...prev, { role: 'assistant', text: msg.delta }];
+            return [...prev, { role: 'assistant', text: delta }];
           });
         } else if (msg.type === "conversation.item.input_audio_transcription.completed") {
           // The caller's speech, transcribed by the server — add it as a user bubble.
-          const text = (msg.transcript || '').trim();
+          const text = String(msg.transcript ?? '').trim();
           if (text) {
             setMessages(prev => [...prev, { role: 'user', text }]);
           }
@@ -130,7 +136,7 @@ export default function RealtimeAgent({ persona }) {
           // INTERRUPT/ENDPOINTING: User started speaking, stop the AI immediately!
           playQueueRef.current = [];
           if (currentSourceRef.current) {
-            try { currentSourceRef.current.stop(); } catch (e) {}
+            try { currentSourceRef.current.stop(); } catch { /* already stopped */ }
             currentSourceRef.current = null;
           }
           isPlayingRef.current = false;
@@ -155,6 +161,10 @@ export default function RealtimeAgent({ persona }) {
     
     isPlayingRef.current = true;
     const chunk = playQueueRef.current.shift();
+    if (!chunk) {
+      isPlayingRef.current = false;
+      return;
+    }
     
     const audioBuffer = audioContextRef.current.createBuffer(1, chunk.length, 24000);
     audioBuffer.getChannelData(0).set(chunk);
@@ -182,7 +192,10 @@ export default function RealtimeAgent({ persona }) {
     mediaStreamRef.current = stream;
 
     // OpenAI Realtime requires EXACTLY 24,000 Hz sample rate
-    const audioCtx = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: 24000 });
+    const AudioCtor: typeof AudioContext =
+      window.AudioContext ??
+      (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+    const audioCtx = new AudioCtor({ sampleRate: 24000 });
     audioContextRef.current = audioCtx;
     
     const source = audioCtx.createMediaStreamSource(stream);
@@ -192,7 +205,7 @@ export default function RealtimeAgent({ persona }) {
     const processor = audioCtx.createScriptProcessor(4096, 1, 1);
     processorRef.current = processor;
     
-    processor.onaudioprocess = (e) => {
+    processor.onaudioprocess = (e: AudioProcessingEvent) => {
       if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
         const inputData = e.inputBuffer.getChannelData(0);
         // Resampling is handled natively by setting AudioContext sampleRate: 24000

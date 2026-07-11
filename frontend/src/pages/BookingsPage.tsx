@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import { useState } from 'react';
 import { Headphones } from 'lucide-react';
 import TalkAgent from '../components/TalkAgent';
 import PersonaEditor from '../components/PersonaEditor';
@@ -21,7 +21,7 @@ import { DEFAULT_PERSONA, DEFAULT_GREETING } from '../lib/personas';
  */
 export default function BookingsPage() {
   const [persona, setPersona] = useState(DEFAULT_PERSONA);
-  const [caller, setCaller] = useState({ name: '', email: '', phone: '' });
+  const [caller, setCaller] = useState<{ name: string; email: string; phone: string }>({ name: '', email: '', phone: '' });
 
   return (
     <>

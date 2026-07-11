@@ -1,7 +1,8 @@
-import React, { useEffect, useState, useCallback, useRef } from 'react';
+import { useEffect, useState, useCallback, useRef } from 'react';
 import { UtensilsCrossed, RefreshCw, Loader2 } from 'lucide-react';
 import OrderList from './OrderList';
 import { apiGet, apiPatch } from '../../lib/api';
+import type { MenuItem, Order } from './types';
 
 /**
  * MenuManager — container for the Drive-Thru tab.
@@ -18,20 +19,20 @@ const POLL_WHEN_DRAFT_MS = 3000;
 const POLL_STEADY_MS = 15000;
 
 export default function MenuManager() {
-  const [orders, setOrders] = useState([]);
-  const [menu, setMenu] = useState([]);
+  const [orders, setOrders] = useState<Order[]>([]);
+  const [menu, setMenu] = useState<MenuItem[]>([]);
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState(null);
+  const [error, setError] = useState<string | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
-  const timerRef = useRef(null);
+  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const fetchOrders = useCallback(async () => {
     setError(null);
     try {
-      const data = await apiGet('/menu/orders');
+      const data = await apiGet<Order[]>('/menu/orders');
       setOrders(data);
     } catch (err) {
-      setError(err.message || 'Failed to load orders');
+      setError(err instanceof Error ? err.message : 'Failed to load orders');
     } finally {
       setLoading(false);
     }
@@ -39,7 +40,7 @@ export default function MenuManager() {
 
   const fetchMenu = useCallback(async () => {
     try {
-      const data = await apiGet('/menu/menu');
+      const data = await apiGet<MenuItem[]>('/menu/menu');
       setMenu(data);
     } catch (err) {
       // Non-fatal; the dashboard still works without the menu reference panel.
@@ -73,33 +74,32 @@ export default function MenuManager() {
     };
   }, [fetchOrders, fetchMenu]);
 
-  const handleAdvance = useCallback(async (orderId, nextStatus) => {
+  const handleAdvance = useCallback(async (orderId: Order['id'], nextStatus: string) => {
     try {
-      const updated = await apiPatch(`/menu/orders/${orderId}/status`, {
+      const updated = await apiPatch<Order>(`/menu/orders/${orderId}/status`, {
         status: nextStatus,
       });
-      setOrders((prev) =>
-        prev.map((o) => (o.id === orderId ? updated : o))
-      );
+      setOrders((prev) => prev.map((o) => (o.id === orderId ? updated : o)));
     } catch (err) {
-      setError(err.message || 'Failed to update order');
+      setError(err instanceof Error ? err.message : 'Failed to update order');
     }
   }, []);
 
-  const handleCancel = useCallback(async (orderId) => {
+  const handleCancel = useCallback(async (orderId: Order['id']) => {
     try {
-      const updated = await apiPatch(`/menu/orders/${orderId}/status`, {
+      const updated = await apiPatch<Order>(`/menu/orders/${orderId}/status`, {
         status: 'cancelled',
       });
       setOrders((prev) => prev.map((o) => (o.id === orderId ? updated : o)));
     } catch (err) {
-      setError(err.message || 'Failed to cancel order');
+      setError(err instanceof Error ? err.message : 'Failed to cancel order');
     }
   }, []);
 
   // Group the menu for the collapsible reference panel.
-  const menuByCategory = menu.reduce((acc, item) => {
-    (acc[item.category || 'Other'] ||= []).push(item);
+  const menuByCategory = menu.reduce<Record<string, MenuItem[]>>((acc, item) => {
+    const cat = item.category || 'Other';
+    (acc[cat] ||= []).push(item);
     return acc;
   }, {});
 

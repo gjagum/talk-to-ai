@@ -1,4 +1,4 @@
-import React from 'react';
+import type { LucideIcon } from 'lucide-react';
 import { NavLink, useNavigate } from 'react-router-dom';
 import { Waves, LayoutDashboard, CalendarDays, UtensilsCrossed, Settings, LogOut } from 'lucide-react';
 import { useAuth } from '../lib/auth';
@@ -10,7 +10,14 @@ import { useAuth } from '../lib/auth';
  * which is the minimum scope of the management page. The public demo routes
  * (Talk / Drive-Thru / Bookings) are always available.
  */
-const LINKS = [
+interface NavLinkDef {
+  to: string;
+  label: string;
+  icon: LucideIcon;
+  end?: boolean;
+}
+
+const LINKS: NavLinkDef[] = [
   { to: '/', label: 'Home', icon: LayoutDashboard, end: true },
   { to: '/bookings', label: 'Bookings', icon: CalendarDays },
   { to: '/drive-thru', label: 'Drive-Thru', icon: UtensilsCrossed },

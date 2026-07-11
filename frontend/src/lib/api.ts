@@ -15,20 +15,34 @@ const TOKEN_KEY = 'tta.token';
 // JWT lives in localStorage; sent as `Authorization: Bearer <token>` on every
 // request once set. `setToken(null)` clears it (logout / 401).
 
-export function getToken() {
+export function getToken(): string | null {
   return localStorage.getItem(TOKEN_KEY);
 }
 
-export function setToken(token) {
+export function setToken(token: string | null): void {
   if (token) localStorage.setItem(TOKEN_KEY, token);
   else localStorage.removeItem(TOKEN_KEY);
 }
+
+/** Loose shape for backend payloads — pragmatic typing (see plan: UI+lib strict). */
+export type ApiResult<T = unknown> = T;
+
+export interface ApiGetOptions {
+  params?: Record<string, string | number | boolean | null | undefined> | null;
+  auth?: boolean;
+}
+
+export interface ApiMutationOptions {
+  auth?: boolean;
+}
+
+type Json = Record<string, unknown> | unknown[] | null;
 
 /**
  * Convert the plain fetch helpers below into authenticated ones by injecting
  * the bearer token + Content-Type. Pass through extra headers per call.
  */
-function authHeaders(extra = {}) {
+function authHeaders(extra: Record<string, string> = {}): Record<string, string> {
   const token = getToken();
   return {
     ...(token ? { Authorization: `Bearer ${token}` } : {}),
@@ -38,11 +52,14 @@ function authHeaders(extra = {}) {
 
 // Thin JSON helpers — return parsed JSON or throw. Callers decide whether a
 // specific endpoint needs auth (login is anonymous; admin endpoints are not).
-export async function apiGet(path, { params = null, auth = false } = {}) {
+export async function apiGet<T = unknown>(
+  path: string,
+  { params = null, auth = false }: ApiGetOptions = {},
+): Promise<ApiResult<T>> {
   const url = new URL(`${API_BASE}${API_PREFIX}${path}`);
   if (params) {
     Object.entries(params).forEach(([k, v]) => {
-      if (v !== undefined && v !== null && v !== '') url.searchParams.set(k, v);
+      if (v !== undefined && v !== null && v !== '') url.searchParams.set(k, String(v));
     });
   }
   const res = await fetch(url, { headers: auth ? authHeaders() : {} });
@@ -50,10 +67,16 @@ export async function apiGet(path, { params = null, auth = false } = {}) {
     const detail = await safeErrorDetail(res);
     throw new Error(detail);
   }
-  return res.json();
+  return res.json() as Promise<T>;
 }
 
-export async function apiPost(path, body, { auth = false } = {}) {
+export async function apiPost<T = unknown>(
+  path: string,
+  body: Json = null,
+  // Auth header is always attached (harmless when no token is stored); `auth`
+  // is kept on the signature for call-site consistency with apiGet/apiDelete.
+  { auth: _auth = false }: ApiMutationOptions = {},
+): Promise<ApiResult<T>> {
   const res = await fetch(`${API_BASE}${API_PREFIX}${path}`, {
     method: 'POST',
     headers: authHeaders({ 'Content-Type': 'application/json' }),
@@ -63,10 +86,14 @@ export async function apiPost(path, body, { auth = false } = {}) {
     const detail = await safeErrorDetail(res);
     throw new Error(detail);
   }
-  return res.json();
+  return res.json() as Promise<T>;
 }
 
-export async function apiPatch(path, body, { auth = false } = {}) {
+export async function apiPatch<T = unknown>(
+  path: string,
+  body: Json = null,
+  { auth: _auth = false }: ApiMutationOptions = {},
+): Promise<ApiResult<T>> {
   const res = await fetch(`${API_BASE}${API_PREFIX}${path}`, {
     method: 'PATCH',
     headers: authHeaders({ 'Content-Type': 'application/json' }),
@@ -76,10 +103,14 @@ export async function apiPatch(path, body, { auth = false } = {}) {
     const detail = await safeErrorDetail(res);
     throw new Error(detail);
   }
-  return res.json();
+  return res.json() as Promise<T>;
 }
 
-export async function apiPut(path, body, { auth = false } = {}) {
+export async function apiPut<T = unknown>(
+  path: string,
+  body: Json = null,
+  { auth: _auth = false }: ApiMutationOptions = {},
+): Promise<ApiResult<T>> {
   const res = await fetch(`${API_BASE}${API_PREFIX}${path}`, {
     method: 'PUT',
     headers: authHeaders({ 'Content-Type': 'application/json' }),
@@ -89,10 +120,13 @@ export async function apiPut(path, body, { auth = false } = {}) {
     const detail = await safeErrorDetail(res);
     throw new Error(detail);
   }
-  return res.json();
+  return res.json() as Promise<T>;
 }
 
-export async function apiDelete(path, { auth = false } = {}) {
+export async function apiDelete<T = unknown>(
+  path: string,
+  { auth = false }: ApiMutationOptions = {},
+): Promise<ApiResult<T | null>> {
   const res = await fetch(`${API_BASE}${API_PREFIX}${path}`, {
     method: 'DELETE',
     headers: auth ? authHeaders() : {},
@@ -101,13 +135,15 @@ export async function apiDelete(path, { auth = false } = {}) {
     const detail = await safeErrorDetail(res);
     throw new Error(detail);
   }
-  return res.status === 204 ? null : res.json();
+  return (res.status === 204 ? null : await res.json()) as T | null;
 }
 
-async function safeErrorDetail(res) {
+async function safeErrorDetail(res: Response): Promise<string> {
   try {
-    const data = await res.json();
-    return data.detail || `Request failed (${res.status})`;
+    const data = (await res.json()) as { detail?: unknown };
+    return typeof data.detail === 'string'
+      ? data.detail
+      : `Request failed (${res.status})`;
   } catch {
     return `Request failed (${res.status})`;
   }

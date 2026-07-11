@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Pencil, Save, Loader2, RotateCcw, User, Mail, Phone, MessageSquare } from 'lucide-react';
 import { apiGet, apiPut } from '../lib/api';
 import { Button } from './ui/button';
@@ -36,12 +36,29 @@ import {
  * what gets saved to the DB so variable substitution works on every call.
  */
 
-function resolvePersona(raw, name, email, phone) {
+function resolvePersona(raw: string, name: string, email: string, phone: string) {
   if (!raw) return '';
   return raw
     .replaceAll('{{name}}', name || '')
     .replaceAll('{{email}}', email || '')
     .replaceAll('{{phone}}', phone || '');
+}
+
+interface PersonaEditorProps {
+  agentName: string;
+  defaultPersona: string;
+  defaultGreeting?: string;
+  onPersonaChange?: (persona: string) => void;
+  onCallerContextChange?: (ctx: { name: string; email: string; phone: string }) => void;
+  defaultName?: string;
+  defaultEmail?: string;
+  defaultPhone?: string;
+  placeholder?: string;
+}
+
+interface PersonaApiResponse {
+  persona?: string | null;
+  greeting?: string | null;
 }
 
 export default function PersonaEditor({
@@ -54,16 +71,16 @@ export default function PersonaEditor({
   defaultEmail = '',
   defaultPhone = '',
   placeholder = 'Describe how the assistant should behave…',
-}) {
+}: PersonaEditorProps) {
   const [persona, setPersona] = useState(defaultPersona);
   const [greeting, setGreeting] = useState(defaultGreeting);
-  const [source, setSource] = useState('default');
+  const [source, setSource] = useState<'default' | 'db'>('default');
   const [loading, setLoading] = useState(true);
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState('');
   const [draftGreeting, setDraftGreeting] = useState('');
   const [saving, setSaving] = useState(false);
-  const [error, setError] = useState(null);
+  const [error, setError] = useState<string | null>(null);
 
   const [name, setName] = useState(defaultName);
   const [email, setEmail] = useState(defaultEmail);
@@ -73,7 +90,7 @@ export default function PersonaEditor({
     setLoading(true);
     setError(null);
     try {
-      const data = await apiGet(`/agents/${encodeURIComponent(agentName)}/persona`);
+      const data = await apiGet<PersonaApiResponse>(`/agents/${encodeURIComponent(agentName)}/persona`);
       if (typeof data.persona === 'string' && data.persona.length > 0) {
         setPersona(data.persona);
         setSource('db');
@@ -119,7 +136,7 @@ export default function PersonaEditor({
     setSaving(true);
     setError(null);
     try {
-      const data = await apiPut(
+      const data = await apiPut<PersonaApiResponse>(
         `/agents/${encodeURIComponent(agentName)}/persona`,
         { persona: draft, greeting: draftGreeting },
       );
@@ -131,7 +148,7 @@ export default function PersonaEditor({
       setSource('db');
       setOpen(false);
     } catch (err) {
-      setError(err.message || 'Failed to save persona');
+      setError(err instanceof Error ? err.message : 'Failed to save persona');
     } finally {
       setSaving(false);
     }
@@ -235,7 +252,7 @@ export default function PersonaEditor({
       </div>
 
       <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent className="sm:max-w-3xl bg-slate-900/95 border-slate-700 backdrop-blur-md text-slate-100 [&>button]:text-slate-400 [&>button]:hover:text-white">
+        <DialogContent className="sm:max-w-3xl max-h-[90vh] overflow-y-auto bg-slate-900/95 border-slate-700 backdrop-blur-md text-slate-100 [&>button]:text-slate-400 [&>button]:hover:text-white">
           <DialogHeader>
             <DialogTitle>Edit Persona</DialogTitle>
             <DialogDescription className="text-slate-400">

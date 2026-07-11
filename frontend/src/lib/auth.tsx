@@ -1,4 +1,12 @@
-import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+  type ReactNode,
+} from 'react';
 import { apiGet, apiPost, getToken, setToken } from './api';
 
 /**
@@ -14,11 +22,34 @@ import { apiGet, apiPost, getToken, setToken } from './api';
  * `hasPermission('agent:update')` covers the RBAC gate inside protected pages.
  */
 
-const AuthContext = createContext(null);
+/** Auth user shape from /auth/me and /auth/login. Kept loose — backend-owned. */
+export interface AuthUser {
+  id?: number | string;
+  email: string;
+  is_superuser?: boolean;
+  permissions?: string[];
+  [key: string]: unknown;
+}
 
-export function AuthProvider({ children }) {
-  const [user, setUser] = useState(null);
-  const [permissions, setPermissions] = useState([]);
+interface LoginResponse {
+  access_token: string;
+  user: AuthUser;
+}
+
+interface AuthContextValue {
+  user: AuthUser | null;
+  permissions: string[];
+  loading: boolean;
+  login: (email: string, password: string) => Promise<AuthUser>;
+  logout: () => void;
+  hasPermission: (perm: string) => boolean;
+}
+
+const AuthContext = createContext<AuthContextValue | null>(null);
+
+export function AuthProvider({ children }: { children: ReactNode }) {
+  const [user, setUser] = useState<AuthUser | null>(null);
+  const [permissions, setPermissions] = useState<string[]>([]);
   const [loading, setLoading] = useState(true);
 
   // Hydrate from a stored token on first paint. We don't block the whole app,
@@ -32,7 +63,7 @@ export function AuthProvider({ children }) {
         return;
       }
       try {
-        const me = await apiGet('/auth/me', { auth: true });
+        const me = await apiGet<AuthUser>('/auth/me', { auth: true });
         if (cancelled) return;
         setUser(me);
         setPermissions(me.permissions || []);
@@ -50,8 +81,11 @@ export function AuthProvider({ children }) {
     };
   }, []);
 
-  const login = useCallback(async (email, password) => {
-    const { access_token, user: u } = await apiPost('/auth/login', { email, password });
+  const login = useCallback(async (email: string, password: string) => {
+    const { access_token, user: u } = await apiPost<LoginResponse>(
+      '/auth/login',
+      { email, password },
+    );
     setToken(access_token);
     setUser(u);
     setPermissions(u.permissions || []);
@@ -65,23 +99,23 @@ export function AuthProvider({ children }) {
   }, []);
 
   const hasPermission = useCallback(
-    (perm) => {
+    (perm: string) => {
       if (!user) return false;
       if (user.is_superuser) return true;
       return permissions.includes(perm);
     },
-    [user, permissions]
+    [user, permissions],
   );
 
-  const value = useMemo(
+  const value = useMemo<AuthContextValue>(
     () => ({ user, permissions, loading, login, logout, hasPermission }),
-    [user, permissions, loading, login, logout, hasPermission]
+    [user, permissions, loading, login, logout, hasPermission],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
 
-export function useAuth() {
+export function useAuth(): AuthContextValue {
   const ctx = useContext(AuthContext);
   if (ctx === null) {
     throw new Error('useAuth must be used inside <AuthProvider>');
@@ -94,7 +128,7 @@ export function useAuth() {
  * lacks the permission (so a page can render an "access denied" panel without
  * a flicker once `loading` flips).
  */
-export function useCan(permission) {
+export function useCan(permission: string): { can: boolean; loading: boolean } {
   const { hasPermission, loading } = useAuth();
   return { can: hasPermission(permission), loading };
 }

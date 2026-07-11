@@ -1,8 +1,15 @@
-import React, { useEffect, useRef } from 'react';
+import { useEffect, useRef } from 'react';
 import { User, Bot } from 'lucide-react';
 
-function ConversationLog({ conversation }) {
-  const logEndRef = useRef(null);
+export interface ConversationMessage {
+  role: 'user' | 'assistant' | 'system';
+  text: string;
+  timestamp?: Date;
+  audio?: Blob;
+}
+
+function ConversationLog({ conversation }: { conversation: ConversationMessage[] }) {
+  const logEndRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     logEndRef.current?.scrollIntoView({ behavior: 'smooth' });

@@ -1,4 +1,4 @@
-import React from 'react';
+import type { ReactNode } from 'react';
 import { Navigate, useLocation } from 'react-router-dom';
 import { Loader2 } from 'lucide-react';
 import { useAuth } from '../lib/auth';
@@ -13,7 +13,13 @@ import { useAuth } from '../lib/auth';
  * "access denied" card rather than bouncing to /login — the user IS signed in,
  * they just can't see this page.
  */
-export default function ProtectedRoute({ children, permission = null }) {
+export default function ProtectedRoute({
+  children,
+  permission = null,
+}: {
+  children: ReactNode;
+  permission?: string | null;
+}) {
   const { user, loading, hasPermission } = useAuth();
   const location = useLocation();
 

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import { useState } from 'react';
 import { Zap, FileAudio, Headphones } from 'lucide-react';
 import RealtimeAgent from '../components/RealtimeAgent';
 import WhisperAgent from '../components/WhisperAgent';
@@ -16,7 +16,7 @@ import { DEFAULT_PERSONA } from '../lib/personas';
  */
 export default function HomePage() {
   const [persona, setPersona] = useState(DEFAULT_PERSONA);
-  const [mode, setMode] = useState('talk');
+  const [mode, setMode] = useState<'talk' | 'realtime' | 'whisper'>('talk');
 
   return (
     <div className="w-full max-w-3xl flex flex-col gap-6">

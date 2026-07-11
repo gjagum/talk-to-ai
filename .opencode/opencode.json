@@ -1,0 +1,15 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "mcp": {
+    "aitivity-ledger": {
+      "type": "remote",
+      "url": "http://localhost:3001/mcp",
+      "headers": {
+        "Authorization": "Bearer 4a854a25c12387150a1918a4932fadd0bcd350760ece7bb5238fa626fc34e7bc"
+      },
+      "oauth": false,
+      "enabled": true,
+      "timeout": 5000
+    }
+  }
+}

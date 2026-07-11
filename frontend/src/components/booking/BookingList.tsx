@@ -1,21 +1,21 @@
-import React from 'react';
-import { Trash2, Clock, Mail, Phone, MapPin, User, Tag } from 'lucide-react';
+import { Clock, Mail, Phone, MapPin, User, Tag } from 'lucide-react';
+import type { Booking } from './types';
 
-const STATUS_STYLES = {
+const STATUS_STYLES: Record<string, string> = {
   pending: 'bg-amber-500/15 text-amber-300 border-amber-500/30',
   confirmed: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30',
   cancelled: 'bg-red-500/15 text-red-300 border-red-500/30',
   completed: 'bg-blue-500/15 text-blue-300 border-blue-500/30',
 };
 
-const NEXT_STATUSES = {
+const NEXT_STATUSES: Record<string, string | null> = {
   pending: 'confirmed',
   confirmed: 'completed',
   completed: null,
   cancelled: null,
 };
 
-function formatLocal(iso, timezone) {
+function formatLocal(iso: string, timezone?: string | null) {
   try {
     const dt = new Date(iso);
     return dt.toLocaleString(undefined, {
@@ -28,7 +28,15 @@ function formatLocal(iso, timezone) {
   }
 }
 
-export default function BookingList({ bookings, onAdvance, loading }) {
+export default function BookingList({
+  bookings,
+  onAdvance,
+  loading,
+}: {
+  bookings: Booking[];
+  onAdvance: (id: Booking['id'], nextStatus: string) => void;
+  loading: boolean;
+}) {
   if (loading && bookings.length === 0) {
     return (
       <div className="glass-panel rounded-2xl p-8 text-center text-slate-400">
@@ -48,7 +56,8 @@ export default function BookingList({ bookings, onAdvance, loading }) {
   return (
     <div className="glass-panel rounded-2xl p-4 sm:p-6 space-y-3">
       {bookings.map((b) => {
-        const next = NEXT_STATUSES[b.status];
+        const status = (b.status ?? 'pending') as string;
+        const next = NEXT_STATUSES[status] ?? null;
         return (
           <div
             key={b.id}
@@ -61,7 +70,7 @@ export default function BookingList({ bookings, onAdvance, loading }) {
                     <span className="text-slate-100 font-semibold truncate">{b.title}</span>
                   )}
                   <span
-                    className={`text-xs px-2 py-0.5 rounded-full border font-medium capitalize ${STATUS_STYLES[b.status] || STATUS_STYLES.pending}`}
+                    className={`text-xs px-2 py-0.5 rounded-full border font-medium capitalize ${STATUS_STYLES[status] || STATUS_STYLES.pending}`}
                   >
                     {b.status}
                   </span>

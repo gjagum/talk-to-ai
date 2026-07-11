@@ -1,7 +1,7 @@
-import React from 'react';
 import { Receipt, Trash2 } from 'lucide-react';
+import type { Order } from './types';
 
-const STATUS_STYLES = {
+const STATUS_STYLES: Record<string, string> = {
   draft: 'bg-slate-500/15 text-slate-300 border-slate-500/30',
   received: 'bg-amber-500/15 text-amber-300 border-amber-500/30',
   in_progress: 'bg-blue-500/15 text-blue-300 border-blue-500/30',
@@ -13,7 +13,7 @@ const STATUS_STYLES = {
 // Linear advance order: received → in_progress → ready → completed.
 // `draft` and `cancelled` are terminal here (draft auto-finalizes via the
 // voice agent; cancelled is the end of the line).
-const NEXT_STATUSES = {
+const NEXT_STATUSES: Record<string, string | null> = {
   draft: null,
   received: 'in_progress',
   in_progress: 'ready',
@@ -22,14 +22,14 @@ const NEXT_STATUSES = {
   cancelled: null,
 };
 
-function formatCents(cents) {
+function formatCents(cents: number | null | undefined) {
   if (cents == null) return '$0.00';
   return `$${(cents / 100).toFixed(2)}`;
 }
 
-function formatTime(iso) {
+function formatTime(iso?: string) {
   try {
-    return new Date(iso).toLocaleTimeString(undefined, {
+    return new Date(iso || '').toLocaleTimeString(undefined, {
       hour: '2-digit',
       minute: '2-digit',
     });
@@ -38,7 +38,17 @@ function formatTime(iso) {
   }
 }
 
-export default function OrderList({ orders, onAdvance, onCancel, loading }) {
+export default function OrderList({
+  orders,
+  onAdvance,
+  onCancel,
+  loading,
+}: {
+  orders: Order[];
+  onAdvance: (id: Order['id'], nextStatus: string) => void;
+  onCancel: (id: Order['id']) => void;
+  loading: boolean;
+}) {
   if (loading && orders.length === 0) {
     return (
       <div className="glass-panel rounded-2xl p-8 text-center text-slate-400">
@@ -58,8 +68,10 @@ export default function OrderList({ orders, onAdvance, onCancel, loading }) {
   return (
     <div className="space-y-3">
       {orders.map((o) => {
-        const next = NEXT_STATUSES[o.status];
-        const isDraft = o.status === 'draft';
+        const status = (o.status ?? 'draft') as string;
+        const next = NEXT_STATUSES[status] ?? null;
+        const isDraft = status === 'draft';
+        const items = o.items ?? [];
         return (
           <div
             key={o.id}
@@ -71,11 +83,11 @@ export default function OrderList({ orders, onAdvance, onCancel, loading }) {
                   <Receipt className="w-4 h-4 text-amber-400" />
                   <span className="text-slate-100 font-semibold">#{o.id}</span>
                   <span
-                    className={`text-xs px-2 py-0.5 rounded-full border font-medium capitalize ${STATUS_STYLES[o.status] || STATUS_STYLES.draft}`}
+                    className={`text-xs px-2 py-0.5 rounded-full border font-medium capitalize ${STATUS_STYLES[status] || STATUS_STYLES.draft}`}
                   >
-                    {o.status.replace('_', ' ')}
+                    {status.replace('_', ' ')}
                   </span>
-                  <span className="text-xs text-slate-500 capitalize">{o.order_type.replace('_', '-')}</span>
+                  <span className="text-xs text-slate-500 capitalize">{(o.order_type ?? '').replace('_', '-')}</span>
                   <span className="text-xs text-slate-600">· {formatTime(o.created_at)}</span>
                   {isDraft && (
                     <span className="text-[10px] uppercase tracking-wide text-amber-400/80 animate-pulse">
@@ -85,20 +97,20 @@ export default function OrderList({ orders, onAdvance, onCancel, loading }) {
                 </div>
 
                 <ul className="mt-2 space-y-1 text-sm text-slate-300">
-                  {o.items.length === 0 && (
+                  {items.length === 0 && (
                     <li className="text-slate-500 italic">No items yet…</li>
                   )}
-                  {o.items.map((it) => (
+                  {items.map((it) => (
                     <li key={it.id} className="flex items-baseline justify-between gap-2">
                       <span className="truncate">
                         <span className="text-slate-400">{it.quantity}×</span>{' '}
-                        {it.name_snapshot}
+                        {it.name_snapshot ?? it.name}
                         {it.notes && (
                           <span className="text-slate-500"> · {it.notes}</span>
                         )}
                       </span>
                       <span className="text-slate-400 tabular-nums shrink-0">
-                        {formatCents(it.unit_price_cents * it.quantity)}
+                        {formatCents((it.unit_price_cents ?? 0) * (it.quantity ?? 0))}
                       </span>
                     </li>
                   ))}

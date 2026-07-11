@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState, isValidElement, type FormEvent, type ReactNode } from 'react';
 import {
   Bot,
   Wrench,
@@ -9,6 +9,7 @@ import {
   RefreshCw,
   Save,
   X,
+  type LucideIcon,
 } from 'lucide-react';
 import { apiDelete, apiGet, apiPost, apiPut } from '../lib/api';
 
@@ -28,7 +29,64 @@ import { apiDelete, apiGet, apiPost, apiPut } from '../lib/api';
  * PUT/DELETE, then refetch the relevant list (cheap, and avoids drift).
  */
 
-const DEFAULT_AGENT = {
+interface AdminAgent {
+  id: number | string;
+  name: string;
+  description?: string;
+  persona?: string;
+  greeting?: string;
+  stt_provider?: string;
+  stt_model?: string;
+  tts_provider?: string;
+  tts_model?: string;
+  llm_provider?: string;
+  llm_model?: string;
+  llm_temperature?: number;
+  is_active?: boolean;
+  tools?: AdminTool[];
+  [key: string]: unknown;
+}
+
+interface AdminTool {
+  id: number | string;
+  name: string;
+  description?: string;
+  parameters?: Record<string, unknown>;
+  handler_key?: string;
+  is_active?: boolean;
+  [key: string]: unknown;
+}
+
+interface HandlerKey {
+  key: string;
+  label?: string;
+}
+
+interface AgentForm {
+  name: string;
+  description: string;
+  persona: string;
+  greeting: string;
+  stt_provider: string;
+  stt_model: string;
+  tts_provider: string;
+  tts_model: string;
+  llm_provider: string;
+  llm_model: string;
+  llm_temperature: string;
+  is_active: boolean;
+  tool_ids: (number | string)[];
+}
+
+interface ToolForm {
+  name: string;
+  description: string;
+  parameters: Record<string, unknown>;
+  handler_key: string;
+  is_active: boolean;
+}
+
+const DEFAULT_AGENT: AgentForm = {
   name: '',
   description: '',
   persona: '',
@@ -39,12 +97,12 @@ const DEFAULT_AGENT = {
   tts_model: 'aura-asteria-en',
   llm_provider: 'open_ai',
   llm_model: 'gpt-4o-mini',
-  llm_temperature: 0.7,
+  llm_temperature: '0.7',
   is_active: true,
   tool_ids: [],
 };
 
-const EMPTY_TOOL = {
+const EMPTY_TOOL: ToolForm = {
   name: '',
   description: '',
   parameters: {},
@@ -53,7 +111,7 @@ const EMPTY_TOOL = {
 };
 
 export default function ManagementPage() {
-  const [tab, setTab] = useState('agents');
+  const [tab, setTab] = useState<'agents' | 'tools'>('agents');
 
   return (
     <div className="w-full max-w-5xl flex flex-col gap-6">
@@ -67,7 +125,17 @@ export default function ManagementPage() {
   );
 }
 
-function TabButton({ active, onClick, icon: Icon, label }) {
+function TabButton({
+  active,
+  onClick,
+  icon: Icon,
+  label,
+}: {
+  active: boolean;
+  onClick: () => void;
+  icon: LucideIcon;
+  label: string;
+}) {
   return (
     <button
       onClick={onClick}
@@ -85,23 +153,23 @@ function TabButton({ active, onClick, icon: Icon, label }) {
 // Agents panel
 // ---------------------------------------------------------------------------
 function AgentsPanel() {
-  const [agents, setAgents] = useState([]);
-  const [tools, setTools] = useState([]);
+  const [agents, setAgents] = useState<AdminAgent[]>([]);
+  const [tools, setTools] = useState<AdminTool[]>([]);
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState(null);
-  const [editing, setEditing] = useState(null); // agent object being edited, or 'new', or null
+  const [error, setError] = useState<string | null>(null);
+  const [editing, setEditing] = useState<AdminAgent | 'new' | null>(null);
 
   const fetchAgents = useCallback(async () => {
     setError(null);
     try {
       const [a, t] = await Promise.all([
-        apiGet('/admin/agents', { auth: true }),
-        apiGet('/admin/tools', { auth: true }),
+        apiGet<AdminAgent[]>('/admin/agents', { auth: true }),
+        apiGet<AdminTool[]>('/admin/tools', { auth: true }),
       ]);
       setAgents(a);
       setTools(t);
     } catch (err) {
-      setError(err.message || 'Failed to load agents');
+      setError(err instanceof Error ? err.message : 'Failed to load agents');
     } finally {
       setLoading(false);
     }
@@ -112,13 +180,13 @@ function AgentsPanel() {
     fetchAgents();
   }, [fetchAgents]);
 
-  const onDelete = async (agent) => {
+  const onDelete = async (agent: AdminAgent) => {
     if (!confirm(`Delete agent "${agent.name}"? This cannot be undone.`)) return;
     try {
       await apiDelete(`/admin/agents/${agent.id}`, { auth: true });
       await fetchAgents();
     } catch (err) {
-      setError(err.message || 'Delete failed');
+      setError(err instanceof Error ? err.message : 'Delete failed');
     }
   };
 
@@ -157,9 +225,9 @@ function AgentsPanel() {
                   <div className="text-slate-500 text-xs mt-1">
                     {a.stt_provider}/{a.stt_model} · {a.llm_provider}/{a.llm_model} · {a.tts_model}
                   </div>
-                  {a.tools?.length > 0 && (
+                  {(a.tools?.length ?? 0) > 0 && (
                     <div className="flex flex-wrap gap-1 mt-2">
-                      {a.tools.map((t) => (
+                      {a.tools!.map((t) => (
                         <span
                           key={t.id}
                           className="text-xs px-2 py-0.5 rounded-full bg-blue-500/10 text-blue-200 border border-blue-500/20"
@@ -195,20 +263,42 @@ function AgentsPanel() {
   );
 }
 
-function AgentEditor({ agent, tools, onClose, onSaved }) {
-  const [form, setForm] = useState(
+function AgentEditor({
+  agent,
+  tools,
+  onClose,
+  onSaved,
+}: {
+  agent: AdminAgent | null;
+  tools: AdminTool[];
+  onClose: () => void;
+  onSaved: () => void;
+}) {
+  const [form, setForm] = useState<AgentForm>(
     agent
       ? {
-          ...agent,
+          name: String(agent.name ?? ''),
+          description: String(agent.description ?? ''),
+          persona: String(agent.persona ?? ''),
+          greeting: String(agent.greeting ?? ''),
+          stt_provider: String(agent.stt_provider ?? 'deepgram'),
+          stt_model: String(agent.stt_model ?? 'nova-3'),
+          tts_provider: String(agent.tts_provider ?? 'deepgram'),
+          tts_model: String(agent.tts_model ?? 'aura-asteria-en'),
+          llm_provider: String(agent.llm_provider ?? 'open_ai'),
+          llm_model: String(agent.llm_model ?? 'gpt-4o-mini'),
+          llm_temperature: String(agent.llm_temperature ?? 0.7),
+          is_active: agent.is_active ?? true,
           tool_ids: (agent.tools || []).map((t) => t.id),
         }
-      : { ...DEFAULT_AGENT }
+      : { ...DEFAULT_AGENT },
   );
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState(null);
+  const [error, setError] = useState<string | null>(null);
 
-  const set = (k, v) => setForm((f) => ({ ...f, [k]: v }));
-  const toggleTool = (id) =>
+  const set = (k: keyof AgentForm, v: unknown) =>
+    setForm((f) => ({ ...f, [k]: v as never }));
+  const toggleTool = (id: number | string) =>
     setForm((f) => ({
       ...f,
       tool_ids: f.tool_ids.includes(id)
@@ -216,7 +306,7 @@ function AgentEditor({ agent, tools, onClose, onSaved }) {
         : [...f.tool_ids, id],
     }));
 
-  const onSubmit = async (e) => {
+  const onSubmit = async (e: FormEvent) => {
     e.preventDefault();
     setBusy(true);
     setError(null);
@@ -243,7 +333,7 @@ function AgentEditor({ agent, tools, onClose, onSaved }) {
       }
       onSaved();
     } catch (err) {
-      setError(err.message || 'Save failed');
+      setError(err instanceof Error ? err.message : 'Save failed');
     } finally {
       setBusy(false);
     }
@@ -366,23 +456,23 @@ function AgentEditor({ agent, tools, onClose, onSaved }) {
 // Tools panel
 // ---------------------------------------------------------------------------
 function ToolsPanel() {
-  const [tools, setTools] = useState([]);
-  const [handlerKeys, setHandlerKeys] = useState([]);
+  const [tools, setTools] = useState<AdminTool[]>([]);
+  const [handlerKeys, setHandlerKeys] = useState<HandlerKey[]>([]);
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState(null);
-  const [editing, setEditing] = useState(null);
+  const [error, setError] = useState<string | null>(null);
+  const [editing, setEditing] = useState<AdminTool | 'new' | null>(null);
 
   const fetchTools = useCallback(async () => {
     setError(null);
     try {
       const [t, h] = await Promise.all([
-        apiGet('/admin/tools', { auth: true }),
-        apiGet('/admin/tools/handler-keys', { auth: true }),
+        apiGet<AdminTool[]>('/admin/tools', { auth: true }),
+        apiGet<HandlerKey[]>('/admin/tools/handler-keys', { auth: true }),
       ]);
       setTools(t);
       setHandlerKeys(h);
     } catch (err) {
-      setError(err.message || 'Failed to load tools');
+      setError(err instanceof Error ? err.message : 'Failed to load tools');
     } finally {
       setLoading(false);
     }
@@ -393,13 +483,13 @@ function ToolsPanel() {
     fetchTools();
   }, [fetchTools]);
 
-  const onDelete = async (tool) => {
+  const onDelete = async (tool: AdminTool) => {
     if (!confirm(`Delete tool "${tool.name}"? Agents using it will lose access.`)) return;
     try {
       await apiDelete(`/admin/tools/${tool.id}`, { auth: true });
       await fetchTools();
     } catch (err) {
-      setError(err.message || 'Delete failed');
+      setError(err instanceof Error ? err.message : 'Delete failed');
     }
   };
 
@@ -462,36 +552,54 @@ function ToolsPanel() {
   );
 }
 
-function ToolEditor({ tool, handlerKeys, onClose, onSaved }) {
-  const [form, setForm] = useState(
+function ToolEditor({
+  tool,
+  handlerKeys,
+  onClose,
+  onSaved,
+}: {
+  tool: AdminTool | null;
+  handlerKeys: HandlerKey[];
+  onClose: () => void;
+  onSaved: () => void;
+}) {
+  const [form, setForm] = useState<ToolForm>(
     tool
-      ? { ...tool, parameters: tool.parameters || {} }
-      : { ...EMPTY_TOOL }
+      ? {
+          name: String(tool.name ?? ''),
+          description: String(tool.description ?? ''),
+          parameters: tool.parameters || {},
+          handler_key: String(tool.handler_key ?? ''),
+          is_active: tool.is_active ?? true,
+        }
+      : { ...EMPTY_TOOL },
   );
   const [paramsText, setParamsText] = useState(
-    JSON.stringify(tool?.parameters || {}, null, 2)
+    JSON.stringify(tool?.parameters || {}, null, 2),
   );
-  const [paramsError, setParamsError] = useState(null);
+  const [paramsError, setParamsError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState(null);
+  const [error, setError] = useState<string | null>(null);
 
-  const set = (k, v) => setForm((f) => ({ ...f, [k]: v }));
+  const set = (k: keyof ToolForm, v: unknown) =>
+    setForm((f) => ({ ...f, [k]: v as never }));
 
-  const onSubmit = async (e) => {
+  const onSubmit = async (e: FormEvent) => {
     e.preventDefault();
     setBusy(true);
     setError(null);
     setParamsError(null);
 
     // Validate the parameters JSON before sending.
-    let parameters = {};
+    let parameters: Record<string, unknown> = {};
     try {
-      parameters = paramsText.trim() ? JSON.parse(paramsText) : {};
-      if (typeof parameters !== 'object' || Array.isArray(parameters)) {
+      const parsed = paramsText.trim() ? JSON.parse(paramsText) : {};
+      if (typeof parsed !== 'object' || Array.isArray(parsed)) {
         throw new Error('parameters must be a JSON object');
       }
+      parameters = parsed as Record<string, unknown>;
     } catch (err) {
-      setParamsError(`Invalid JSON: ${err.message}`);
+      setParamsError(`Invalid JSON: ${err instanceof Error ? err.message : String(err)}`);
       setBusy(false);
       return;
     }
@@ -511,7 +619,7 @@ function ToolEditor({ tool, handlerKeys, onClose, onSaved }) {
       }
       onSaved();
     } catch (err) {
-      setError(err.message || 'Save failed');
+      setError(err instanceof Error ? err.message : 'Save failed');
     } finally {
       setBusy(false);
     }
@@ -603,7 +711,25 @@ function ToolEditor({ tool, handlerKeys, onClose, onSaved }) {
 const inputCls =
   'w-full bg-slate-800/50 border border-slate-700 rounded-xl p-3 text-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500 transition-all';
 
-function Panel({ title, icon: Icon, loading, error, onRefresh, actionLabel, onAction, children }) {
+function Panel({
+  title,
+  icon: Icon,
+  loading,
+  error,
+  onRefresh,
+  actionLabel,
+  onAction,
+  children,
+}: {
+  title: string;
+  icon: LucideIcon;
+  loading: boolean;
+  error: string | null;
+  onRefresh: () => void;
+  actionLabel: string;
+  onAction: () => void;
+  children: ReactNode;
+}) {
   return (
     <div>
       <div className="flex items-center justify-between mb-4">
@@ -632,12 +758,12 @@ function Panel({ title, icon: Icon, loading, error, onRefresh, actionLabel, onAc
 
       {error && <ErrorBox text={error} className="mb-4" />}
 
-      {loading && children?.props ? null : children}
+      {loading && isValidElement(children) ? null : children}
     </div>
   );
 }
 
-function EmptyState({ what }) {
+function EmptyState({ what }: { what: string }) {
   return (
     <div className="glass-panel rounded-2xl p-8 text-center text-slate-500">
       No {what} yet. Click the button above to create one.
@@ -645,7 +771,15 @@ function EmptyState({ what }) {
   );
 }
 
-function Field({ label, required, children }) {
+function Field({
+  label,
+  required,
+  children,
+}: {
+  label: string;
+  required?: boolean;
+  children: ReactNode;
+}) {
   return (
     <div>
       <label className="block text-slate-300 font-medium mb-2 text-sm">
@@ -657,7 +791,17 @@ function Field({ label, required, children }) {
   );
 }
 
-function IconBtn({ onClick, icon: Icon, label, danger }) {
+function IconBtn({
+  onClick,
+  icon: Icon,
+  label,
+  danger,
+}: {
+  onClick: () => void;
+  icon: LucideIcon;
+  label: string;
+  danger?: boolean;
+}) {
   return (
     <button
       onClick={onClick}
@@ -673,7 +817,7 @@ function IconBtn({ onClick, icon: Icon, label, danger }) {
   );
 }
 
-function ErrorBox({ text, className = '' }) {
+function ErrorBox({ text, className = '' }: { text: string; className?: string }) {
   return (
     <div
       className={`rounded-xl border border-red-500/30 bg-red-500/10 text-red-200 px-4 py-3 text-sm ${className}`}
@@ -683,7 +827,7 @@ function ErrorBox({ text, className = '' }) {
   );
 }
 
-function FormActions({ busy, onCancel }) {
+function FormActions({ busy, onCancel }: { busy: boolean; onCancel: () => void }) {
   return (
     <div className="flex items-center justify-end gap-2 pt-2">
       <button
@@ -706,7 +850,15 @@ function FormActions({ busy, onCancel }) {
   );
 }
 
-function Modal({ title, onClose, children }) {
+function Modal({
+  title,
+  onClose,
+  children,
+}: {
+  title: string;
+  onClose: () => void;
+  children: ReactNode;
+}) {
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
       <div className="w-full max-w-2xl max-h-[90vh] overflow-y-auto glass-panel rounded-3xl p-6">

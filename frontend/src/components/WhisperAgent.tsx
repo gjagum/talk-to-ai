@@ -1,10 +1,10 @@
-import React, { useState } from 'react';
+import { useState } from 'react';
 import VoiceRecorder from './VoiceRecorder';
-import ConversationLog from './ConversationLog';
+import ConversationLog, { type ConversationMessage } from './ConversationLog';
 import { PhoneCall, PhoneOff } from 'lucide-react';
 
-export default function WhisperAgent({ persona }) {
-  const [conversation, setConversation] = useState([]);
+export default function WhisperAgent({ persona }: { persona: string }) {
+  const [conversation, setConversation] = useState<ConversationMessage[]>([]);
   const [isProcessing, setIsProcessing] = useState(false);
   const [isInCall, setIsInCall] = useState(false);
   const [shouldRecord, setShouldRecord] = useState(false);
@@ -51,7 +51,7 @@ export default function WhisperAgent({ persona }) {
     setShouldRecord(false);
   };
 
-  const handleVoiceSubmit = async (data) => {
+  const handleVoiceSubmit = async (data: Blob | { text: string }) => {
     setIsProcessing(true);
     setShouldRecord(false);
     

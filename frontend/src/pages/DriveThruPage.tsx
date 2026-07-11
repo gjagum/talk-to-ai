@@ -1,9 +1,9 @@
-import React, { useState } from 'react';
+import { useState } from 'react';
 import { UtensilsCrossed } from 'lucide-react';
 import TalkAgent from '../components/TalkAgent';
 import PersonaEditor from '../components/PersonaEditor';
 import MenuManager from '../components/menu/MenuManager';
-import { DEFAULT_PERSONA, DEFAULT_DRIVE_THRU_PERSONA } from '../lib/personas';
+import { DEFAULT_DRIVE_THRU_PERSONA } from '../lib/personas';
 
 /**
  * DriveThruPage — the Drive-Thru cashier demo + order dashboard.

@@ -1,14 +1,45 @@
-import React, { useState, useRef, useEffect } from 'react';
+import { useState, useRef, useEffect } from 'react';
 import { Mic, Square, Loader2 } from 'lucide-react';
 
-function VoiceRecorder({ onSubmit, isProcessing, shouldRecord }) {
+// Minimal shim for the non-standard Web Speech API (Chrome/Edge only).
+interface SpeechRecognitionResultLike {
+  isFinal: boolean;
+  0: { transcript: string };
+}
+interface SpeechRecognitionEventLike {
+  resultIndex: number;
+  results: { length: number; [i: number]: SpeechRecognitionResultLike };
+}
+interface SpeechRecognitionLike {
+  continuous: boolean;
+  interimResults: boolean;
+  onresult: ((event: SpeechRecognitionEventLike) => void) | null;
+  onend: (() => void) | null;
+  start: () => void;
+  stop: () => void;
+}
+type SpeechRecognitionCtor = new () => SpeechRecognitionLike;
+type SpeechRecognitionWindow = typeof window & {
+  SpeechRecognition?: SpeechRecognitionCtor;
+  webkitSpeechRecognition?: SpeechRecognitionCtor;
+};
+
+function VoiceRecorder({
+  onSubmit,
+  isProcessing,
+  shouldRecord,
+}: {
+  onSubmit: (data: Blob | { text: string }) => void;
+  isProcessing: boolean;
+  shouldRecord: boolean;
+}) {
   const [isRecording, setIsRecording] = useState(false);
   const [interimTranscript, setInterimTranscript] = useState('');
-  const mediaRecorderRef = useRef(null);
-  const chunksRef = useRef([]);
-  const audioContextRef = useRef(null);
-  const streamRef = useRef(null);
-  const recognitionRef = useRef(null);
+  const mediaRecorderRef = useRef<MediaRecorder | null>(null);
+  const chunksRef = useRef<Blob[]>([]);
+  const audioContextRef = useRef<AudioContext | null>(null);
+  const streamRef = useRef<MediaStream | null>(null);
+  const recognitionRef = useRef<SpeechRecognitionLike | null>(null);
   const finalTranscriptRef = useRef('');
 
   const startRecording = async () => {
@@ -20,13 +51,15 @@ function VoiceRecorder({ onSubmit, isProcessing, shouldRecord }) {
       mediaRecorderRef.current = new MediaRecorder(stream);
       chunksRef.current = [];
       
-      const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+      const SpeechRecognition =
+        (window as SpeechRecognitionWindow).SpeechRecognition ||
+        (window as SpeechRecognitionWindow).webkitSpeechRecognition;
       if (SpeechRecognition) {
         const recognition = new SpeechRecognition();
         recognition.continuous = true; // Use our custom VAD for endpointing instead of native aggressive cutoffs
         recognition.interimResults = true;
-        
-        recognition.onresult = (event) => {
+
+        recognition.onresult = (event: SpeechRecognitionEventLike) => {
           let interim = '';
           for (let i = event.resultIndex; i < event.results.length; ++i) {
             if (event.results[i].isFinal) {
@@ -41,7 +74,7 @@ function VoiceRecorder({ onSubmit, isProcessing, shouldRecord }) {
         recognition.onend = () => {
           // Native API might stop unexpectedly, we restart it if we are still recording
           if (mediaRecorderRef.current && mediaRecorderRef.current.state === 'recording') {
-            try { recognition.start(); } catch(e) {}
+            try { recognition.start(); } catch { /* already started */ }
           }
         };
         
@@ -49,7 +82,7 @@ function VoiceRecorder({ onSubmit, isProcessing, shouldRecord }) {
         recognitionRef.current = recognition;
       }
       
-      mediaRecorderRef.current.ondataavailable = (e) => {
+      mediaRecorderRef.current.ondataavailable = (e: BlobEvent) => {
         if (e.data.size > 0) {
           chunksRef.current.push(e.data);
         }
@@ -62,10 +95,10 @@ function VoiceRecorder({ onSubmit, isProcessing, shouldRecord }) {
           recognitionRef.current.stop();
         }
         
-        const finalObj = finalTranscriptRef.current.trim() 
-            ? { text: finalTranscriptRef.current.trim() } 
-            : audioBlob;
-            
+        const finalObj: Blob | { text: string } = finalTranscriptRef.current.trim()
+          ? { text: finalTranscriptRef.current.trim() }
+          : audioBlob;
+
         onSubmit(finalObj);
         if (streamRef.current) {
           streamRef.current.getTracks().forEach(track => track.stop());
@@ -76,8 +109,10 @@ function VoiceRecorder({ onSubmit, isProcessing, shouldRecord }) {
       };
 
       // Silence / endpoint detection (VAD).
-      const AudioContext = window.AudioContext || window.webkitAudioContext;
-      const audioContext = new AudioContext();
+      const AudioCtor: typeof AudioContext =
+        window.AudioContext ??
+        (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+      const audioContext = new AudioCtor();
       audioContextRef.current = audioContext;
       const analyser = audioContext.createAnalyser();
       analyser.fftSize = 512;

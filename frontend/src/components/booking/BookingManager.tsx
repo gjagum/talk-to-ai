@@ -1,9 +1,10 @@
-import React, { useEffect, useState, useCallback } from 'react';
+import { useEffect, useState, useCallback } from 'react';
 import { CalendarDays, RefreshCw, Loader2 } from 'lucide-react';
 import BookingCalendar from './BookingCalendar';
 import BookingModal from './BookingModal';
 import BookingList from './BookingList';
 import { apiGet, apiPatch } from '../../lib/api';
+import type { Booking, BookingSelection } from './types';
 
 /**
  * BookingManager — container for the Bookings tab.
@@ -13,20 +14,20 @@ import { apiGet, apiPatch } from '../../lib/api';
  * list is shown below the calendar.
  */
 export default function BookingManager() {
-  const [bookings, setBookings] = useState([]);
+  const [bookings, setBookings] = useState<Booking[]>([]);
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState(null);
+  const [error, setError] = useState<string | null>(null);
   const [modalOpen, setModalOpen] = useState(false);
-  const [selectedBooking, setSelectedBooking] = useState(null);
+  const [selectedBooking, setSelectedBooking] = useState<BookingSelection | null>(null);
 
   const fetchBookings = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
-      const data = await apiGet('/booking/');
+      const data = await apiGet<Booking[]>('/booking/');
       setBookings(data);
     } catch (err) {
-      setError(err.message || 'Failed to load bookings');
+      setError(err instanceof Error ? err.message : 'Failed to load bookings');
     } finally {
       setLoading(false);
     }
@@ -40,33 +41,30 @@ export default function BookingManager() {
     return () => clearInterval(interval);
   }, [fetchBookings]);
 
-  const handleCreated = useCallback(
-    (created) => {
-      setBookings((prev) =>
-        [...prev, created].sort(
-          (a, b) => new Date(b.requested_at) - new Date(a.requested_at)
-        )
-      );
-    },
-    []
-  );
+  const handleCreated = useCallback((created: Booking) => {
+    setBookings((prev) =>
+      [...prev, created].sort(
+        (a, b) => new Date(b.requested_at).getTime() - new Date(a.requested_at).getTime(),
+      ),
+    );
+  }, []);
 
-  const handleAdvance = useCallback(async (bookingId, nextStatus) => {
+  const handleAdvance = useCallback(async (bookingId: Booking['id'], nextStatus: string) => {
     try {
-      const updated = await apiPatch(`/booking/${bookingId}/status`, {
+      const updated = await apiPatch<Booking>(`/booking/${bookingId}/status`, {
         status: nextStatus,
       });
       setBookings((prev) =>
         prev
           .map((b) => (b.id === bookingId ? updated : b))
-          .sort((a, b) => new Date(b.requested_at) - new Date(a.requested_at))
+          .sort((a, b) => new Date(b.requested_at).getTime() - new Date(a.requested_at).getTime()),
       );
     } catch (err) {
-      setError(err.message || 'Failed to update booking');
+      setError(err instanceof Error ? err.message : 'Failed to update booking');
     }
   }, []);
 
-  const handleBook = useCallback((booking) => {
+  const handleBook = useCallback((booking: BookingSelection) => {
     setSelectedBooking(booking);
     setModalOpen(true);
   }, []);

@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type DragEvent } from 'react';
 import { FileText, Upload, Trash2, Loader2, RefreshCw, CheckCircle2, AlertCircle } from 'lucide-react';
 import { API_BASE, API_PREFIX } from '../../lib/api';
 
@@ -19,13 +19,26 @@ import { API_BASE, API_PREFIX } from '../../lib/api';
  * Multipart upload can't use the JSON api helpers, so this component calls
  * fetch directly with FormData.
  */
-export default function KnowledgeManager({ agentName = 'receptionist' }) {
-  const [docs, setDocs] = useState([]);
+interface KnowledgeDoc {
+  id: number | string;
+  filename: string;
+  status?: string;
+  chunk_count?: number;
+  char_count?: number;
+  [key: string]: unknown;
+}
+
+interface DocumentsResponse {
+  documents?: KnowledgeDoc[];
+}
+
+export default function KnowledgeManager({ agentName = 'receptionist' }: { agentName?: string }) {
+  const [docs, setDocs] = useState<KnowledgeDoc[]>([]);
   const [loading, setLoading] = useState(true);
   const [uploading, setUploading] = useState(false);
-  const [error, setError] = useState(null);
+  const [error, setError] = useState<string | null>(null);
   const [dragging, setDragging] = useState(false);
-  const fileInputRef = useRef(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
   const fetchDocs = useCallback(async () => {
     setLoading(true);
@@ -35,10 +48,10 @@ export default function KnowledgeManager({ agentName = 'receptionist' }) {
         `${API_BASE}${API_PREFIX}/agents/${encodeURIComponent(agentName)}/documents`
       );
       if (!res.ok) throw new Error(`Failed to load documents (${res.status})`);
-      const data = await res.json();
+      const data = (await res.json()) as DocumentsResponse;
       setDocs(data.documents || []);
     } catch (err) {
-      setError(err.message || 'Failed to load documents');
+      setError(err instanceof Error ? err.message : 'Failed to load documents');
     } finally {
       setLoading(false);
     }
@@ -47,7 +60,7 @@ export default function KnowledgeManager({ agentName = 'receptionist' }) {
   useEffect(() => { fetchDocs(); }, [fetchDocs]);
 
   const uploadFiles = useCallback(
-    async (fileList) => {
+    async (fileList: FileList | null) => {
       const files = Array.from(fileList || []);
       if (files.length === 0) return;
 
@@ -74,10 +87,10 @@ export default function KnowledgeManager({ agentName = 'receptionist' }) {
           const detail = await safeError(res);
           throw new Error(detail);
         }
-        const data = await res.json();
+        const data = (await res.json()) as DocumentsResponse;
         setDocs(data.documents || []);
       } catch (err) {
-        setError(err.message || 'Upload failed');
+        setError(err instanceof Error ? err.message : 'Upload failed');
       } finally {
         setUploading(false);
         // Reset the input so the same file can be selected again.
@@ -88,7 +101,7 @@ export default function KnowledgeManager({ agentName = 'receptionist' }) {
   );
 
   const handleDelete = useCallback(
-    async (docId) => {
+    async (docId: KnowledgeDoc['id']) => {
       // Optimistic-ish: just refetch on success. Keep it simple.
       try {
         const res = await fetch(
@@ -100,14 +113,14 @@ export default function KnowledgeManager({ agentName = 'receptionist' }) {
         }
         setDocs((prev) => prev.filter((d) => d.id !== docId));
       } catch (err) {
-        setError(err.message || 'Delete failed');
+        setError(err instanceof Error ? err.message : 'Delete failed');
       }
     },
     [agentName]
   );
 
   const onDrop = useCallback(
-    (e) => {
+    (e: DragEvent) => {
       e.preventDefault();
       setDragging(false);
       if (uploading) return;
@@ -214,7 +227,7 @@ export default function KnowledgeManager({ agentName = 'receptionist' }) {
                     {doc.filename}
                   </p>
                   <p className="text-xs text-slate-500">
-                    {doc.chunk_count} chunks · {Math.max(0, doc.char_count).toLocaleString()} chars
+                    {doc.chunk_count ?? 0} chunks · {Math.max(0, doc.char_count ?? 0).toLocaleString()} chars
                   </p>
                 </div>
               </div>
@@ -243,7 +256,7 @@ export default function KnowledgeManager({ agentName = 'receptionist' }) {
   );
 }
 
-function StatusBadge({ status }) {
+function StatusBadge({ status }: { status?: string }) {
   if (status === 'ready') {
     return (
       <span className="inline-flex items-center gap-1 text-xs text-emerald-300 bg-emerald-500/10 border border-emerald-500/30 rounded-full px-2 py-0.5">
@@ -265,10 +278,10 @@ function StatusBadge({ status }) {
   );
 }
 
-async function safeError(res) {
+async function safeError(res: Response): Promise<string> {
   try {
-    const data = await res.json();
-    return data.detail || `Upload failed (${res.status})`;
+    const data = (await res.json()) as { detail?: unknown };
+    return typeof data.detail === 'string' ? data.detail : `Upload failed (${res.status})`;
   } catch {
     return `Upload failed (${res.status})`;
   }

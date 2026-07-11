@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect, type FormEvent } from 'react';
 import { format, parseISO } from 'date-fns';
 import { Send, Loader2, Clock, CalendarDays } from 'lucide-react';
 import { apiPost } from '../../lib/api';
@@ -9,14 +9,27 @@ import {
   DialogHeader,
   DialogTitle,
 } from '../ui/dialog';
+import type { Booking, BookingSelection } from './types';
 
-const EMPTY = {
+interface BookingModalForm {
+  full_name: string;
+  email: string;
+  phone: string;
+  timezone: string;
+  city: string;
+  duration_minutes: string;
+  title: string;
+  notes: string;
+  requested_at_local?: string;
+}
+
+const EMPTY: BookingModalForm = {
   full_name: '',
   email: '',
   phone: '',
   timezone: 'Asia/Manila',
   city: '',
-  duration_minutes: 30,
+  duration_minutes: '30',
   title: '',
   notes: '',
 };
@@ -31,10 +44,20 @@ function inputCls() {
  * Receives { date, slot } from BookingCalendar, pre-fills the datetime field,
  * and submits to POST /booking/.
  */
-export default function BookingModal({ open, onOpenChange, booking, onCreated }) {
-  const [form, setForm] = useState(EMPTY);
+export default function BookingModal({
+  open,
+  onOpenChange,
+  booking,
+  onCreated,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  booking: BookingSelection | null;
+  onCreated?: (b: Booking) => void;
+}) {
+  const [form, setForm] = useState<BookingModalForm>(EMPTY);
   const [submitting, setSubmitting] = useState(false);
-  const [error, setError] = useState(null);
+  const [error, setError] = useState<string | null>(null);
 
   // Pre-fill the form when a new slot is selected.
   useEffect(() => {
@@ -48,9 +71,10 @@ export default function BookingModal({ open, onOpenChange, booking, onCreated })
     setError(null);
   }, [booking]);
 
-  const setField = (k, v) => setForm((f) => ({ ...f, [k]: v }));
+  const setField = (k: keyof BookingModalForm, v: string) =>
+    setForm((f) => ({ ...f, [k]: v }));
 
-  const handleSubmit = async (e) => {
+  const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     setError(null);
 
@@ -60,7 +84,7 @@ export default function BookingModal({ open, onOpenChange, booking, onCreated })
     }
 
     const tz = form.timezone || 'UTC';
-    let requested_at_iso;
+    let requested_at_iso: string;
     try {
       requested_at_iso = localToZoneAwareIso(form.requested_at_local, tz);
     } catch {
@@ -70,7 +94,7 @@ export default function BookingModal({ open, onOpenChange, booking, onCreated })
 
     setSubmitting(true);
     try {
-      const created = await apiPost('/booking/', {
+      const created = await apiPost<Booking>('/booking/', {
         full_name: form.full_name.trim(),
         email: form.email.trim(),
         phone: form.phone.trim() || null,
@@ -85,7 +109,7 @@ export default function BookingModal({ open, onOpenChange, booking, onCreated })
       onCreated?.(created);
       onOpenChange(false);
     } catch (err) {
-      setError(err.message || 'Failed to create booking');
+      setError(err instanceof Error ? err.message : 'Failed to create booking');
     } finally {
       setSubmitting(false);
     }
@@ -230,7 +254,7 @@ export default function BookingModal({ open, onOpenChange, booking, onCreated })
 
 // ── Timezone helpers (shared with BookingForm) ─────────────────────────────
 
-function localToZoneAwareIso(localValue, timezone) {
+function localToZoneAwareIso(localValue: string, timezone: string): string {
   const [datePart, timePart] = localValue.split('T');
   const [y, mo, d] = datePart.split('-').map(Number);
   const [h, mi] = (timePart || '00:00').split(':').map(Number);
@@ -240,7 +264,7 @@ function localToZoneAwareIso(localValue, timezone) {
   return new Date(instant).toISOString();
 }
 
-function timeZoneOffsetMinutes(timeZone, epochMs) {
+function timeZoneOffsetMinutes(timeZone: string, epochMs: number): number {
   const dtf = new Intl.DateTimeFormat('en-US', {
     timeZone,
     hour12: false,
@@ -252,7 +276,7 @@ function timeZoneOffsetMinutes(timeZone, epochMs) {
     second: '2-digit',
   });
   const parts = dtf.formatToParts(new Date(epochMs));
-  const get = (t) => Number(parts.find((p) => p.type === t)?.value ?? 0);
+  const get = (t: string) => Number(parts.find((p) => p.type === t)?.value ?? 0);
   const wallEpoch = Date.UTC(get('year'), get('month') - 1, get('day'), get('hour'), get('minute'), get('second'));
   return (wallEpoch - epochMs) / 60000;
 }

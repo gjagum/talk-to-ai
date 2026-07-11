@@ -1,8 +1,9 @@
-import React, { useCallback, useMemo, useState } from 'react';
+import { useCallback, useMemo, useState, type CSSProperties } from 'react';
 import { DayPicker } from 'react-day-picker';
 import { format, parseISO, isSameDay } from 'date-fns';
 import { Clock, Loader2, CalendarDays, CheckCircle2 } from 'lucide-react';
 import { apiGet } from '../../lib/api';
+import type { Booking, BookingSlot } from './types';
 import 'react-day-picker/dist/style.css';
 
 /**
@@ -17,52 +18,65 @@ import 'react-day-picker/dist/style.css';
  * `bookings` is the full booking list (BookingRead[]) owned by the parent
  * BookingManager, so agent-made bookings appear here without an extra fetch.
  */
-const STATUS_STYLES = {
+const STATUS_STYLES: Record<string, string> = {
   pending: 'bg-amber-500/15 text-amber-300 border-amber-500/30',
   confirmed: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30',
   cancelled: 'bg-red-500/15 text-red-300 border-red-500/30',
   completed: 'bg-blue-500/15 text-blue-300 border-blue-500/30',
 };
 
-export default function BookingCalendar({ onBook, bookings = [] }) {
-  const [selected, setSelected] = useState(null);
-  const [slots, setSlots] = useState([]);
-  const [loadingSlots, setLoadingSlots] = useState(false);
-  const [error, setError] = useState(null);
+interface AvailabilityResponse {
+  slots?: BookingSlot[];
+}
 
-  const fetchSlots = useCallback(async (date) => {
+export default function BookingCalendar({
+  onBook,
+  bookings = [],
+}: {
+  onBook: (selection: { date: Date; slot: BookingSlot }) => void;
+  bookings?: Booking[];
+}) {
+  const [selected, setSelected] = useState<Date | null>(null);
+  const [slots, setSlots] = useState<BookingSlot[]>([]);
+  const [loadingSlots, setLoadingSlots] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const fetchSlots = useCallback(async (date: Date) => {
     setLoadingSlots(true);
     setError(null);
     setSlots([]);
     try {
       const dateStr = format(date, 'yyyy-MM-dd');
-      const data = await apiGet(`/booking/availability?date=${dateStr}&timezone=Asia/Manila`);
+      const data = await apiGet<AvailabilityResponse>(
+        `/booking/availability`,
+        { params: { date: dateStr, timezone: 'Asia/Manila' } },
+      );
       setSlots(data.slots || []);
     } catch (err) {
-      setError(err.message || 'Failed to load availability');
+      setError(err instanceof Error ? err.message : 'Failed to load availability');
     } finally {
       setLoadingSlots(false);
     }
   }, []);
 
-  const handleDayClick = (day) => {
+  const handleDayClick = (day: Date) => {
     setSelected(day);
     fetchSlots(day);
   };
 
   // Dates that hold at least one non-cancelled booking → highlighted with a dot.
   const bookedDates = useMemo(() => {
-    const seen = new Set();
-    const dates = [];
+    const seen = new Set<string>();
+    const dates: Date[] = [];
     for (const b of bookings) {
       if (b.status === 'cancelled') continue;
-      let d;
+      let d: Date;
       try {
         d = parseISO(b.requested_at);
       } catch {
         continue;
       }
-      if (isNaN(d)) continue;
+      if (isNaN(d.getTime())) continue;
       const key = d.toDateString();
       if (seen.has(key)) continue;
       seen.add(key);
@@ -82,7 +96,7 @@ export default function BookingCalendar({ onBook, bookings = [] }) {
           return false;
         }
       })
-      .sort((a, b) => new Date(a.requested_at) - new Date(b.requested_at));
+      .sort((a, b) => new Date(a.requested_at).getTime() - new Date(b.requested_at).getTime());
   }, [bookings, selected]);
 
   // Disable past dates + Sundays
@@ -97,7 +111,7 @@ export default function BookingCalendar({ onBook, bookings = [] }) {
       <div className="glass-panel rounded-2xl p-4 sm:p-6 flex justify-center">
         <DayPicker
           mode="single"
-          selected={selected}
+          selected={selected ?? undefined}
           onDayClick={handleDayClick}
           disabled={disabledDays}
           showOutsideDays={false}
@@ -113,7 +127,6 @@ export default function BookingCalendar({ onBook, bookings = [] }) {
           }}
           styles={{
             root: { margin: 0 },
-            caption: { color: '#e2e8f0' },
             caption_label: { color: '#e2e8f0', fontSize: '1rem' },
             head_cell: { color: '#94a3b8' },
             cell: { color: '#cbd5e1' },
@@ -124,7 +137,10 @@ export default function BookingCalendar({ onBook, bookings = [] }) {
             day_disabled: { color: '#475569' },
             day_outside: { color: '#475569' },
             nav_button: { color: '#94a3b8' },
-          }}
+            // react-day-picker v10 narrowed `styles` to UI/DayFlag keys; the
+            // extra v3-era keys above are ignored at runtime. Cast keeps them
+            // without a per-key rewrite.
+          } as Record<string, CSSProperties>}
         />
       </div>
 
@@ -146,7 +162,7 @@ export default function BookingCalendar({ onBook, bookings = [] }) {
                 {dayBookings.map((b) => {
                   const start = format(parseISO(b.requested_at), 'h:mm a');
                   const end = format(
-                    new Date(new Date(b.requested_at).getTime() + b.duration_minutes * 60000),
+                    new Date(new Date(b.requested_at).getTime() + (b.duration_minutes ?? 30) * 60000),
                     'h:mm a'
                   );
                   return (
@@ -162,7 +178,7 @@ export default function BookingCalendar({ onBook, bookings = [] }) {
                         </span>
                       </div>
                       <span
-                        className={`text-xs px-2 py-0.5 rounded-full border font-medium capitalize shrink-0 ${STATUS_STYLES[b.status] || STATUS_STYLES.pending}`}
+                        className={`text-xs px-2 py-0.5 rounded-full border font-medium capitalize shrink-0 ${STATUS_STYLES[(b.status ?? 'pending') as string] || STATUS_STYLES.pending}`}
                       >
                         {b.status}
                       </span>
