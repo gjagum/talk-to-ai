@@ -39,6 +39,13 @@ dev = [
 [tool.uv]
 package = false
 
+# Explicit entrypoint for FastAPI Cloud (and the `fastapi` CLI). The app lives
+# at backend/app/main.py, so without this the auto-detection that looks for
+# main.py / app.py / app/main.py at the deploy root fails with
+# "Could not find a default file to run".
+[tool.fastapi]
+entrypoint = "app.main:app"
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["."]
