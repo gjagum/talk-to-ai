@@ -79,7 +79,7 @@ async def seed_if_empty(session: AsyncSession) -> None:
     if rex is None:
         rex = Agent(
             name="receptionist",
-            description="Default AI receptionist (Kinetic Innovative Staffing).",
+            description="Default AI receptionist (GJA Staffing).",
             persona=legacy.DEFAULT_PERSONA,
             greeting=legacy.DEFAULT_GREETING,
         )

@@ -129,7 +129,7 @@ The HTTP responses return `audio/mpeg` with the transcript exposed in the `X-Tra
 
 ## 🧠 Persona
 
-The default persona bundled in `frontend/src/App.jsx` is **Ryan**, an AI receptionist for *Kinetic Innovative Staffing* — greeting inbound callers, explaining the value prop, and booking discovery calls. Swap `DEFAULT_PERSONA` for your own use case.
+The default persona bundled in `frontend/src/App.jsx` is **Ryan**, an AI receptionist for *GJA Staffing* — greeting inbound callers, explaining the value prop, and booking discovery calls. Swap `DEFAULT_PERSONA` for your own use case.
 
 ---
 
