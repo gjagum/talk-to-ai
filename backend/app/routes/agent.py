@@ -20,7 +20,7 @@ router = APIRouter()
 DEEPGRAM_AGENT_WS_URL = "wss://agent.deepgram.com/v1/agent/converse"
 
 # One-time greeting the agent speaks when the caller connects.
-DEFAULT_GREETING = "Hi! You've reached Kinetic Innovative Staffing. This is Ryan. How can I help you today?"
+DEFAULT_GREETING = "Hi! You've reached GJA Staffing. This is Ryan. How can I help you today?"
 
 
 def build_settings(persona: str) -> dict:
@@ -117,7 +117,7 @@ async def _read_persona_from_client(client_ws: WebSocket) -> str:
         print(f"Error reading Init/persona from client: {e}")
 
     return (
-        "You are Ryan, a friendly AI receptionist for Kinetic Innovative Staffing. "
+        "You are Ryan, a friendly AI receptionist for GJA Staffing. "
         "Be warm, concise, and helpful."
     )
 

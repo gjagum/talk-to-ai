@@ -21,10 +21,10 @@ from app.core.config import Config
 from app.features.agent.render import render_persona
 
 # One-time greeting the agent speaks when the caller connects.
-DEFAULT_GREETING = "Hi! You've reached Kinetic Innovative Staffing. This is Ryan. How can I help you today?"
+DEFAULT_GREETING = "Hi! You've reached GJA Staffing. This is Ryan. How can I help you today?"
 
 DEFAULT_PERSONA = (
-    "You are Ryan, a friendly AI receptionist for Kinetic Innovative Staffing. "
+    "You are Ryan, a friendly AI receptionist for GJA Staffing. "
     "Be warm, concise, and helpful."
 )
 
