@@ -7,30 +7,45 @@
 # ---------------------------------------------------------------------------
 #  Stage 1 — Build the React frontend into a dist/ folder
 # ---------------------------------------------------------------------------
-FROM docker.io/library/node:24-alpine AS frontend-builder
+# NOTE: node:24-*slim* (Debian/glibc) rather than *alpine* (musl). Vite 8 uses
+# rolldown, whose native binding is a platform-specific optional dependency.
+# Alpine/musl fails to resolve it from a lockfile generated on glibc.
+FROM docker.io/library/node:24-slim AS frontend-builder
 
 WORKDIR /build/frontend
 
+# No --omit=dev: the build toolchain (vite, typescript, @tailwindcss/vite) is
+# in devDependencies and is required to build.
 COPY frontend/package.json frontend/package-lock.json ./
-RUN npm ci --omit=dev
+RUN npm ci
 
 COPY frontend/ ./
 RUN npm run build
 
 # ---------------------------------------------------------------------------
-#  Stage 2 — Install production Python dependencies into a portable location
+#  Stage 2 — Install production Python dependencies with uv
 # ---------------------------------------------------------------------------
 FROM docker.io/library/python:3.14-slim AS python-deps
 
+# Copy the uv binary from the official, slim image.
+COPY --from=ghcr.io/astral-sh/uv:latest /uv /uvx /bin/
+
 WORKDIR /app
 
-# Keeps Python from writing .pyc files & buffers output for Docker logs.
-ENV PYTHONDONTWRITEBYTECODE=1 \
-    PYTHONUNBUFFERED=1 \
-    PIP_NO_CACHE_DIR=1
+# uv configuration:
+#  - UV_COMPILE_BYTECODE:    pre-compile .pyc at install time
+#  - UV_LINK_MODE=copy:      avoid hardlinks so files copy across stages
+#  - UV_PROJECT_ENVIRONMENT: pin the venv path so we can copy it to the runtime
+#  - UV_PYTHON_DOWNLOADS=never: use the system Python from the base image
+ENV UV_COMPILE_BYTECODE=1 \
+    UV_LINK_MODE=copy \
+    UV_PROJECT_ENVIRONMENT=/app/.venv \
+    UV_PYTHON_DOWNLOADS=never
 
-COPY backend/requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt
+# Install dependencies from the lockfile (cached layer). The project is
+# configured with [tool.uv] package = false, so uv only installs deps.
+COPY backend/pyproject.toml backend/uv.lock ./
+RUN uv sync --frozen --no-dev
 
 # ---------------------------------------------------------------------------
 #  Stage 3 — Production runtime (smallest image)
@@ -43,13 +58,13 @@ RUN apt-get update && \
     rm -rf /var/lib/apt/lists/*
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
-    PYTHONUNBUFFERED=1
+    PYTHONUNBUFFERED=1 \
+    PATH="/app/.venv/bin:$PATH"
 
 WORKDIR /app
 
-# Copy Python site-packages from the deps stage.
-COPY --from=python-deps /usr/local/lib/python3.14/site-packages/ /usr/local/lib/python3.14/site-packages/
-COPY --from=python-deps /usr/local/bin/ /usr/local/bin/
+# Copy the venv (with all dependencies) from the deps stage.
+COPY --from=python-deps /app/.venv /app/.venv
 
 # Copy the backend application code.
 COPY backend/ ./

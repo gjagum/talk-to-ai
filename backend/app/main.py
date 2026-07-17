@@ -3,7 +3,6 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.staticfiles import StaticFiles
 
 from app.core.config import Config
 from app.core.database import AsyncSessionLocal
@@ -114,6 +113,9 @@ app.include_router(am_public_router.router, prefix="/api", tags=["agent-persona"
 app.include_router(knowledge_router.router, prefix="/api", tags=["knowledge"])
 
 # Serve the pre-built frontend from the dist/ directory (built by Docker or
-# manually via `npm run build`). Falls back to index.html for SPA routes.
+# manually via `npm run build`). `app.frontend()` registers the assets as
+# low-priority routes so API endpoints always win, and `fallback="index.html"`
+# serves index.html for unknown paths so the SPA router (e.g. /bookings) can
+# handle client-side routes instead of 404'ing.
 if os.path.isdir("dist"):
-    app.mount("/", StaticFiles(directory="dist", html=True), name="frontend")
+    app.frontend(path="/", directory="dist", fallback="index.html")

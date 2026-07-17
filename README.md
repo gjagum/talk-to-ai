@@ -31,7 +31,8 @@ A FastAPI app organized by **feature slices** — each feature owns its router +
 
 ```
 backend/
-├── requirements.txt
+├── pyproject.toml             # uv-managed deps + pytest config
+├── uv.lock                    # locked dependency graph
 └── app/
     ├── main.py                 # FastAPI app + CORS + router mounts
     ├── core/config.py          # Env-based config (keys, history limit)
@@ -67,6 +68,7 @@ React 18 + Vite + TailwindCSS dashboard letting you switch between three UIs:
 
 ### 1. Prerequisites
 - Python **3.11+**
+- [**uv**](https://docs.astral.sh/uv/) (Python package manager)
 - Node.js **18+**
 - API keys for:
   - **OpenAI** (`OPENAI_API_KEY`) — required for all three modes
@@ -76,9 +78,7 @@ React 18 + Vite + TailwindCSS dashboard letting you switch between three UIs:
 
 ```bash
 cd backend
-python -m venv .venv
-source .venv/bin/activate            # Windows: .venv\Scripts\activate
-pip install -r requirements.txt
+uv sync                      # create .venv + install locked deps
 
 # Create .env with your keys
 cat > .env <<'EOF'
@@ -87,8 +87,8 @@ DEEPGRAM_API_KEY=...
 MAX_CONVERSATION_HISTORY=10
 EOF
 
-# Run the API (FastAPI with standard server)
-fastapi dev app/main.py              # or: uvicorn app.main:app --reload
+# Run the API (uv run executes inside the project venv automatically)
+uv run fastapi dev app/main.py    # or: uv run uvicorn app.main:app --reload
 # Backend lives at http://localhost:8000
 ```
 

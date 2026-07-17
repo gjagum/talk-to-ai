@@ -1,5 +1,6 @@
 import { useState, useRef } from 'react';
 import { PhoneCall, PhoneOff, Loader2, Waves } from 'lucide-react';
+import { WS_BASE } from '../lib/api';
 
 // Utility to convert Float32 (browser audio) to Int16 (OpenAI pcm16)
 function floatTo16BitPCM(input: Float32Array) {
@@ -62,7 +63,7 @@ export default function RealtimeAgent({ persona }: { persona: string }) {
     setIsConnecting(true);
     try {
       // 1. Connect WebSocket
-      const ws = new WebSocket("ws://localhost:8000/api/realtime/ws");
+      const ws = new WebSocket(`${WS_BASE}/api/realtime/ws`);
       wsRef.current = ws;
 
       ws.onopen = () => {

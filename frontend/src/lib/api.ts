@@ -4,10 +4,19 @@
 // (or migrating TalkAgent/WhisperAgent later) doesn't keep duplicating the
 // hardcoded http://localhost:8000 string across components.
 //
-// Mirrors the existing hardcoded convention; backed by native fetch.
+// The frontend is served by the same FastAPI app that hosts the API (see
+// Dockerfile + app/main.py static mount), so we always use the page's own
+// origin. This keeps things working regardless of how the browser reaches us:
+// localhost, 127.0.0.1, a docker host, or a tunnel — no CORS surprises.
 
-export const API_BASE = 'http://localhost:8000';
+export const API_BASE = window.location.origin;
 export const API_PREFIX = '/api';
+
+// WebSocket base that mirrors the page's protocol/host (ws:// or wss://).
+export const WS_BASE =
+  (window.location.protocol === 'https:' ? 'wss:' : 'ws:') +
+  '//' +
+  window.location.host;
 
 const TOKEN_KEY = 'tta.token';
 

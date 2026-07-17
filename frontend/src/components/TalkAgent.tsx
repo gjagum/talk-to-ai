@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef } from 'react';
 import { PhoneCall, PhoneOff, Loader2, Mic } from 'lucide-react';
+import { WS_BASE } from '../lib/api';
 
 /**
  * TalkAgent — Deepgram Voice Agent client.
@@ -63,7 +64,7 @@ export default function TalkAgent({
     setMessages([]);
     lastAssistantIdRef.current = null;
     try {
-      const wsUrl = `ws://localhost:8000/api/agent/ws`;
+      const wsUrl = `${WS_BASE}/api/agent/ws`;
       const ws = new WebSocket(wsUrl);
       // CRITICAL: tell the browser to keep binary frames as ArrayBuffer (not Blobs)
       ws.binaryType = 'arraybuffer';
