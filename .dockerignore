@@ -8,9 +8,12 @@ __pycache__/
 *.egg-info/
 .venv/
 venv/
+**/.venv/
+**/venv/
 
 # Node (root level — but we use a sub-context via Dockerfile)
 node_modules/
+**/node_modules/
 
 # Local dev
 .env

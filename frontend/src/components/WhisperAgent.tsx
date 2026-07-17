@@ -2,6 +2,7 @@ import { useState } from 'react';
 import VoiceRecorder from './VoiceRecorder';
 import ConversationLog, { type ConversationMessage } from './ConversationLog';
 import { PhoneCall, PhoneOff } from 'lucide-react';
+import { API_BASE } from '../lib/api';
 
 export default function WhisperAgent({ persona }: { persona: string }) {
   const [conversation, setConversation] = useState<ConversationMessage[]>([]);
@@ -19,7 +20,7 @@ export default function WhisperAgent({ persona }: { persona: string }) {
       const formData = new FormData();
       formData.append('persona', persona);
       
-      const response = await fetch('http://localhost:8000/api/voice/greeting', {
+      const response = await fetch(`${API_BASE}/api/voice/greeting`, {
         method: 'POST',
         body: formData
       });
@@ -64,7 +65,7 @@ export default function WhisperAgent({ persona }: { persona: string }) {
     formData.append('persona', persona);
     
     try {
-      const response = await fetch('http://localhost:8000/api/voice/process', {
+      const response = await fetch(`${API_BASE}/api/voice/process`, {
         method: 'POST',
         body: formData,
       });
