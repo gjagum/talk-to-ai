@@ -1,6 +1,6 @@
 import React from 'react'
 import ReactDOM from 'react-dom/client'
-import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
+import { BrowserRouter, Navigate, Route, Routes } from 'react-router'
 import App from './App'
 import { AuthProvider } from './lib/auth'
 import ProtectedRoute from './components/ProtectedRoute'
@@ -14,25 +14,43 @@ import './index.css'
 /**
  * Route map.
  *
- *   /                → HomePage       (public voice playground)
- *   /bookings        → BookingsPage   (public demo)
- *   /drive-thru      → DriveThruPage  (public demo)
- *   /login           → LoginPage      (public)
+ *   /login           → LoginPage      (public; standalone, no app shell)
+ *   /                → HomePage       (auth)
+ *   /bookings        → BookingsPage   (auth)
+ *   /drive-thru      → DriveThruPage  (auth)
  *   /management      → ManagementPage (auth + agent:read)
  *
- * AuthProvider wraps the router so useAuth() works everywhere (Nav link
- * gating, ProtectedRoute, LoginPage). Unknown paths fall back to /.
+ * The whole app sits behind sign-in: `<App />` is wrapped in
+ * <ProtectedRoute>, which redirects logged-out users to /login with
+ * `state.from` so LoginPage can bounce them back after sign-in. /login is a
+ * top-level public route (rendered outside <App>) so it's reachable without
+ * the nav shell. /management adds a second gate for the agent:read
+ * permission. Unknown paths fall back to /.
  */
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
     <AuthProvider>
       <BrowserRouter>
         <Routes>
-          <Route path="/" element={<App />}>
+          {/* Public: standalone login rendered without the <App> shell. */}
+          <Route path="/login" element={<LoginPage />} />
+
+          {/*
+           * Everything else is auth-gated: ProtectedRoute wraps the layout
+           * shell, so an unauthenticated visitor is redirected to /login
+           * before any page (or the nav) renders.
+           */}
+          <Route
+            path="/"
+            element={
+              <ProtectedRoute>
+                <App />
+              </ProtectedRoute>
+            }
+          >
             <Route index element={<HomePage />} />
             <Route path="bookings" element={<BookingsPage />} />
             <Route path="drive-thru" element={<DriveThruPage />} />
-            <Route path="login" element={<LoginPage />} />
             <Route
               path="management"
               element={

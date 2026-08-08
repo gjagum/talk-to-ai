@@ -1,14 +1,15 @@
 import type { LucideIcon } from 'lucide-react';
-import { NavLink, useNavigate } from 'react-router-dom';
+import { NavLink, useNavigate } from 'react-router';
 import { Waves, LayoutDashboard, CalendarDays, UtensilsCrossed, Settings, LogOut } from 'lucide-react';
 import { useAuth } from '../lib/auth';
 
 /**
- * Nav — top-of-page router links. Visible on every route.
+ * Nav — top-of-page router links. Shown on every authed route (the whole app
+ * sits behind sign-in, and /login renders without this shell).
  *
  * The "Management" link is only shown when the current user can read agents,
- * which is the minimum scope of the management page. The public demo routes
- * (Talk / Drive-Thru / Bookings) are always available.
+ * which is the minimum scope of the management page. The other routes
+ * (Talk / Drive-Thru / Bookings) require sign-in but no special permission.
  */
 interface NavLinkDef {
   to: string;
